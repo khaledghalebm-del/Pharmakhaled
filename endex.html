@@ -1,0 +1,2932 @@
+```html
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>نظام صيدليتي الذكي | PharmaPOS PWA</title>
+
+  <!-- PWA Meta Tags for Android & iOS -->
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="صيدليتي الذكي" />
+  <meta name="description" content="نظام متكامل لإدارة الصيدليات والمبيعات والمخازن بالباركود يعمل دون إنترنت" />
+
+  <!-- Google Fonts: Cairo -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- FontAwesome 6 -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Cairo', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#f0fdfa',
+              100: '#ccfbf1',
+              200: '#99f6e4',
+              500: '#14b8a6',
+              600: '#0d9488',
+              700: '#0f766e',
+              800: '#115e59',
+              900: '#134e4a',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- External Libraries (CDN) -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+  <style>
+    * {
+      font-family: 'Cairo', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background-color: #f1f5f9;
+      color: #0f172a;
+      overflow-x: hidden;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #e2e8f0;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #94a3b8;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #64748b;
+    }
+
+    /* Scanner Laser Animation */
+    @keyframes scanLaser {
+      0%, 100% { top: 10%; }
+      50% { top: 88%; }
+    }
+    .scanner-laser {
+      position: absolute;
+      left: 8%;
+      right: 8%;
+      height: 3px;
+      background: linear-gradient(90deg, transparent, #ef4444, #f87171, #ef4444, transparent);
+      box-shadow: 0 0 12px #ef4444;
+      animation: scanLaser 2s ease-in-out infinite;
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    /* Hide scrollbar for horizontal filter pills */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Print Styles: Only print the invoice content */
+    @media print {
+      body * {
+        visibility: hidden !important;
+      }
+      #invoicePrintArea, #invoicePrintArea * {
+        visibility: visible !important;
+      }
+      #invoicePrintArea {
+        position: fixed !important;
+        left: 0 !important;
+        top: 0 !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 12px !important;
+        background: #ffffff !important;
+        box-shadow: none !important;
+        border: none !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col md:flex-row bg-slate-100 text-slate-900 select-none">
+
+  <!-- ==================== DESKTOP RIGHT-HAND RTL SIDEBAR ==================== -->
+  <aside class="hidden md:flex md:flex-col md:w-64 lg:w-72 bg-teal-800 text-white fixed inset-y-0 right-0 z-30 shadow-xl">
+    <div class="p-5 border-b border-teal-700 flex items-center gap-3">
+      <div class="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center text-2xl shadow-inner">
+        <i class="fa-solid fa-mortar-pestle text-teal-200"></i>
+      </div>
+      <div class="min-w-0">
+        <h1 id="sidebarPharmacyName" class="font-extrabold text-base leading-tight truncate">صيدلية الشفاء النموذجية</h1>
+        <p class="text-xs text-teal-200 flex items-center gap-1 mt-0.5">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span>
+          نظام صيدليتي الذكي
+        </p>
+      </div>
+    </div>
+
+    <nav class="flex-1 p-3 space-y-1.5 overflow-y-auto">
+      <button onclick="switchTab('dashboard')" data-nav="dashboard" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-sm transition-all">
+        <i class="fa-solid fa-chart-pie w-5 text-center text-lg"></i>
+        <span>لوحة التحكم</span>
+      </button>
+      <button onclick="switchTab('pos')" data-nav="pos" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-sm transition-all">
+        <i class="fa-solid fa-cash-register w-5 text-center text-lg"></i>
+        <span>نقطة البيع (POS)</span>
+      </button>
+      <button onclick="switchTab('inventory')" data-nav="inventory" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-sm transition-all">
+        <i class="fa-solid fa-boxes-stacked w-5 text-center text-lg"></i>
+        <span>المخزن والأدوية</span>
+      </button>
+      <button onclick="switchTab('purchases')" data-nav="purchases" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-sm transition-all">
+        <i class="fa-solid fa-truck-medical w-5 text-center text-lg"></i>
+        <span>المشتريات والفواتير</span>
+      </button>
+      <button onclick="switchTab('invoices')" data-nav="invoices" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-sm transition-all">
+        <i class="fa-solid fa-file-invoice-dollar w-5 text-center text-lg"></i>
+        <span>الفواتير والآجل والتقارير</span>
+      </button>
+      <button onclick="switchTab('settings')" data-nav="settings" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-sm transition-all">
+        <i class="fa-solid fa-gear w-5 text-center text-lg"></i>
+        <span>الإعدادات والنسخ الاحتياطي</span>
+      </button>
+    </nav>
+
+    <div class="p-4 border-t border-teal-700 text-xs text-teal-200 space-y-2">
+      <div class="flex items-center justify-between bg-teal-900/50 px-3 py-2 rounded-lg">
+        <span>حالة التخزين:</span>
+        <span class="font-bold text-emerald-300"><i class="fa-solid fa-database ml-1"></i> محلي (أوفلاين)</span>
+      </div>
+      <button onclick="exportBackupJSON()" class="w-full py-2 px-3 bg-teal-700 hover:bg-teal-600 rounded-lg font-bold text-white transition flex items-center justify-center gap-2">
+        <i class="fa-solid fa-cloud-arrow-down"></i> نسخة احتياطية سريعة
+      </button>
+    </div>
+  </aside>
+
+  <!-- ==================== MAIN CONTENT WRAPPER ==================== -->
+  <div class="flex-1 md:mr-64 lg:mr-72 flex flex-col min-h-screen pb-20 md:pb-6">
+
+    <!-- Top Mobile/Tablet Header -->
+    <header class="bg-teal-700 text-white sticky top-0 z-20 shadow-md px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="md:hidden w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center text-lg shrink-0">
+          <i class="fa-solid fa-mortar-pestle text-teal-100"></i>
+        </div>
+        <div class="min-w-0">
+          <h2 id="headerTitle" class="font-extrabold text-base md:text-lg leading-tight truncate">لوحة التحكم</h2>
+          <p id="headerSubtitle" class="text-[11px] text-teal-100 truncate">صيدلية الشفاء النموذجية</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button onclick="openScanner('pos')" title="مسح باركود للبيع" class="bg-white text-teal-800 hover:bg-teal-50 px-3 py-2 rounded-xl font-bold text-xs sm:text-sm shadow flex items-center gap-1.5 active:scale-95 transition">
+          <i class="fa-solid fa-barcode text-base"></i>
+          <span class="hidden sm:inline">مسح باركود</span>
+        </button>
+        <button onclick="switchTab('settings')" title="الإعدادات" class="md:hidden w-9 h-9 rounded-xl bg-teal-600 hover:bg-teal-500 flex items-center justify-center text-white active:scale-95 transition">
+          <i class="fa-solid fa-gear"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Dynamic Tab Views Container -->
+    <main class="flex-1 p-3 sm:p-5 max-w-7xl w-full mx-auto space-y-5">
+
+      <!-- ==================== 1. DASHBOARD TAB ==================== -->
+      <section id="tab-dashboard" class="tab-section space-y-5">
+        <!-- KPI Cards -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 flex flex-col justify-between">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs sm:text-sm font-bold text-slate-500">مبيعات اليوم</span>
+              <div class="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center">
+                <i class="fa-solid fa-sack-dollar"></i>
+              </div>
+            </div>
+            <div id="kpiTodaySales" class="text-lg sm:text-2xl font-extrabold text-slate-800">0 ر.ي</div>
+            <div id="kpiTodayCount" class="text-xs text-teal-600 font-semibold mt-1">0 فاتورة اليوم</div>
+          </div>
+
+          <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 flex flex-col justify-between">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs sm:text-sm font-bold text-slate-500">صافي الربح اليوم</span>
+              <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                <i class="fa-solid fa-arrow-trend-up"></i>
+              </div>
+            </div>
+            <div id="kpiTodayProfit" class="text-lg sm:text-2xl font-extrabold text-emerald-700">0 ر.ي</div>
+            <div class="text-xs text-slate-400 font-semibold mt-1">تقديري حسب سعر التكلفة</div>
+          </div>
+
+          <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 flex flex-col justify-between">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs sm:text-sm font-bold text-slate-500">قيمة المخزون</span>
+              <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                <i class="fa-solid fa-pills"></i>
+              </div>
+            </div>
+            <div id="kpiInventoryValue" class="text-lg sm:text-2xl font-extrabold text-slate-800">0 ر.ي</div>
+            <div id="kpiTotalItems" class="text-xs text-blue-600 font-semibold mt-1">0 صنف مسجل</div>
+          </div>
+
+          <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 flex flex-col justify-between">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs sm:text-sm font-bold text-slate-500">الديون / الآجل</span>
+              <div class="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                <i class="fa-solid fa-hand-holding-dollar"></i>
+              </div>
+            </div>
+            <div id="kpiPendingCredit" class="text-lg sm:text-2xl font-extrabold text-amber-700">0 ر.ي</div>
+            <div id="kpiDebtorsCount" class="text-xs text-amber-600 font-semibold mt-1">0 عميل آجل</div>
+          </div>
+        </div>
+
+        <!-- Quick Action Buttons -->
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80">
+          <h3 class="font-extrabold text-slate-800 text-sm sm:text-base mb-3 flex items-center gap-2">
+            <i class="fa-solid fa-bolt text-teal-600"></i> إجراءات سريعة
+          </h3>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <button onclick="switchTab('pos'); setTimeout(()=>openScanner('pos'), 150);" class="p-3.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-bold text-xs sm:text-sm flex flex-col items-center justify-center gap-2 shadow-sm active:scale-95 transition">
+              <i class="fa-solid fa-barcode text-2xl"></i>
+              <span>بيع جديد بالباركود</span>
+            </button>
+            <button onclick="switchTab('purchases')" class="p-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm flex flex-col items-center justify-center gap-2 shadow-sm active:scale-95 transition">
+              <i class="fa-solid fa-file-circle-plus text-2xl"></i>
+              <span>فاتورة شراء جديدة</span>
+            </button>
+            <button onclick="openExcelImportModal('inventory')" class="p-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm flex flex-col items-center justify-center gap-2 shadow-sm active:scale-95 transition">
+              <i class="fa-solid fa-file-excel text-2xl"></i>
+              <span>استيراد ملف إكسل</span>
+            </button>
+            <button onclick="exportBackupJSON()" class="p-3.5 rounded-xl bg-slate-700 hover:bg-slate-800 text-white font-bold text-xs sm:text-sm flex flex-col items-center justify-center gap-2 shadow-sm active:scale-95 transition">
+              <i class="fa-solid fa-shield-halved text-2xl"></i>
+              <span>نسخة احتياطية</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Smart Alerts Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <!-- Expiry Alerts -->
+          <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="font-extrabold text-slate-800 text-sm sm:text-base flex items-center gap-2">
+                <i class="fa-solid fa-calendar-xmark text-red-500"></i>
+                أدوية قريبة الانتهاء أو منتهية (90 يوم)
+              </h3>
+              <span id="expiryAlertCount" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-700">0</span>
+            </div>
+            <div id="dashboardExpiryList" class="space-y-2.5 max-h-72 overflow-y-auto pr-1"></div>
+          </div>
+
+          <!-- Low Stock Alerts -->
+          <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="font-extrabold text-slate-800 text-sm sm:text-base flex items-center gap-2">
+                <i class="fa-solid fa-triangle-exclamation text-amber-500"></i>
+                نواقص المخزون
+              </h3>
+              <span id="lowStockAlertCount" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-700">0</span>
+            </div>
+            <div id="dashboardLowStockList" class="space-y-2.5 max-h-72 overflow-y-auto pr-1"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 2. POS (SALES) TAB ==================== -->
+      <section id="tab-pos" class="tab-section hidden space-y-4">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <!-- Left/Right Product Search & Grid (7 cols on lg) -->
+          <div class="lg:col-span-7 space-y-3">
+            <div class="bg-white p-3 rounded-2xl shadow-sm border border-slate-200/80 flex gap-2">
+              <div class="relative flex-1">
+                <i class="fa-solid fa-magnifying-glass absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                <input id="posSearchInput" type="text" oninput="renderPosProducts()" placeholder="ابحث باسم الدواء، الاسم العلمي، أو الباركود..." class="w-full pr-10 pl-3 py-3 rounded-xl bg-slate-100 border border-transparent focus:bg-white focus:border-teal-500 focus:outline-none text-sm font-semibold" />
+              </div>
+              <button onclick="openScanner('pos')" class="px-4 py-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-bold text-sm flex items-center gap-2 shrink-0 shadow active:scale-95 transition">
+                <i class="fa-solid fa-camera text-base"></i>
+                <span class="hidden sm:inline">مسح بالكاميرا</span>
+              </button>
+            </div>
+
+            <!-- Products Grid -->
+            <div id="posProductsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[60vh] lg:max-h-[72vh] overflow-y-auto pb-2"></div>
+          </div>
+
+          <!-- Cart & Checkout Panel (5 cols on lg) -->
+          <div class="lg:col-span-5 bg-white rounded-2xl shadow-sm border border-slate-200/80 flex flex-col overflow-hidden sticky top-20">
+            <div class="bg-teal-700 text-white px-4 py-3 flex items-center justify-between">
+              <h3 class="font-extrabold text-sm sm:text-base flex items-center gap-2">
+                <i class="fa-solid fa-cart-shopping"></i>
+                سلة المبيعات
+                <span id="posCartBadge" class="bg-white/20 px-2 py-0.5 rounded-full text-xs">0</span>
+              </h3>
+              <button onclick="clearPosCart()" class="text-xs bg-white/15 hover:bg-white/25 px-2.5 py-1 rounded-lg font-bold transition">
+                <i class="fa-solid fa-trash-can ml-1"></i> إفراغ
+              </button>
+            </div>
+
+            <!-- Cart Items -->
+            <div id="posCartItems" class="p-3 space-y-2.5 max-h-72 overflow-y-auto divide-y divide-slate-100">
+              <div class="text-center py-8 text-slate-400 text-sm">
+                <i class="fa-solid fa-basket-shopping text-3xl mb-2 block opacity-40"></i>
+                السلة فارغة.. اختر دواءً أو امسح الباركود
+              </div>
+            </div>
+
+            <!-- Totals & Payment -->
+            <div class="p-4 bg-slate-50 border-t border-slate-200 space-y-3">
+              <div class="space-y-1.5 text-sm">
+                <div class="flex justify-between text-slate-600 font-semibold">
+                  <span>المجموع الفرعي:</span>
+                  <span id="posSubtotal">0 ر.ي</span>
+                </div>
+                <div class="flex items-center justify-between text-slate-600 font-semibold">
+                  <span>الخصم:</span>
+                  <input id="posDiscountInput" type="number" min="0" value="0" oninput="renderPosCart()" class="w-28 text-left px-2.5 py-1 rounded-lg border border-slate-300 bg-white font-bold text-slate-800 focus:border-teal-500 focus:outline-none" />
+                </div>
+                <div class="flex justify-between text-base sm:text-lg font-extrabold text-teal-800 pt-2 border-t border-slate-200">
+                  <span>الإجمالي الصافي:</span>
+                  <span id="posGrandTotal">0 ر.ي</span>
+                </div>
+              </div>
+
+              <!-- Payment Type -->
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" id="payCashBtn" onclick="setPosPaymentType('cash')" class="py-2.5 rounded-xl font-bold text-sm border-2 border-teal-600 bg-teal-50 text-teal-800 transition">
+                  <i class="fa-solid fa-money-bill-wave ml-1"></i> نقدي
+                </button>
+                <button type="button" id="payCreditBtn" onclick="setPosPaymentType('credit')" class="py-2.5 rounded-xl font-bold text-sm border-2 border-slate-200 bg-white text-slate-600 transition">
+                  <i class="fa-solid fa-clock ml-1"></i> آجل (دين)
+                </button>
+              </div>
+
+              <!-- Customer Info (shown prominently when credit, optional for cash) -->
+              <div id="posCustomerBox" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input id="posCustomerName" type="text" placeholder="اسم العميل (اختياري للنقدي)" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold focus:border-teal-500 focus:outline-none" />
+                <input id="posCustomerPhone" type="tel" placeholder="رقم الهاتف" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold focus:border-teal-500 focus:outline-none" />
+              </div>
+
+              <button onclick="completeSale()" class="w-full py-3.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-extrabold text-sm sm:text-base shadow-md flex items-center justify-center gap-2 active:scale-[0.98] transition">
+                <i class="fa-solid fa-check-circle text-lg"></i>
+                إتمام البيع وإصدار الفاتورة
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 3. INVENTORY TAB ==================== -->
+      <section id="tab-inventory" class="tab-section hidden space-y-4">
+        <!-- Toolbar -->
+        <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="font-extrabold text-slate-800 text-base flex items-center gap-2">
+              <i class="fa-solid fa-boxes-stacked text-teal-600"></i> إدارة المخزن والأدوية
+            </h3>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="openMedicineModal()" class="px-3.5 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-sm active:scale-95 transition">
+                <i class="fa-solid fa-plus"></i> إضافة دواء
+              </button>
+              <button onclick="downloadExcelTemplate()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs sm:text-sm flex items-center gap-1.5 transition">
+                <i class="fa-solid fa-file-arrow-down text-emerald-600"></i> تحميل نموذج إكسل جاهز
+              </button>
+              <button onclick="openExcelImportModal('inventory')" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-sm transition">
+                <i class="fa-solid fa-file-import"></i> استيراد من إكسل / فاتورة
+              </button>
+              <button onclick="exportInventoryExcel()" class="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-sm transition">
+                <i class="fa-solid fa-file-export"></i> تصدير المخزن إكسل
+              </button>
+            </div>
+          </div>
+
+          <!-- Search & Filter Pills -->
+          <div class="flex flex-col sm:flex-row gap-2.5">
+            <div class="relative flex-1">
+              <i class="fa-solid fa-magnifying-glass absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+              <input id="invSearchInput" type="text" oninput="renderInventory()" placeholder="بحث بالاسم، الاسم العلمي، الباركود، أو التصنيف..." class="w-full pr-10 pl-3 py-2.5 rounded-xl bg-slate-100 border border-transparent focus:bg-white focus:border-teal-500 focus:outline-none text-sm font-semibold" />
+            </div>
+            <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 sm:pb-0">
+              <button onclick="setInvFilter('all')" data-inv-filter="all" class="inv-filter-btn px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap bg-teal-700 text-white">الكل</button>
+              <button onclick="setInvFilter('low')" data-inv-filter="low" class="inv-filter-btn px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap bg-slate-100 text-slate-600">نواقص</button>
+              <button onclick="setInvFilter('expiring')" data-inv-filter="expiring" class="inv-filter-btn px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap bg-slate-100 text-slate-600">قريب الانتهاء</button>
+              <button onclick="setInvFilter('expired')" data-inv-filter="expired" class="inv-filter-btn px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap bg-slate-100 text-slate-600">منتهي الصلاحية</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Inventory Cards / Table -->
+        <div id="inventoryList" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3"></div>
+      </section>
+
+      <!-- ==================== 4. PURCHASES TAB ==================== -->
+      <section id="tab-purchases" class="tab-section hidden space-y-4">
+        <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <h3 class="font-extrabold text-slate-800 text-base flex items-center gap-2">
+              <i class="fa-solid fa-truck-medical text-teal-600"></i> إنشاء فاتورة شراء جديدة
+            </h3>
+            <button onclick="openExcelImportModal('purchase')" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-sm transition">
+              <i class="fa-solid fa-file-excel"></i> استيراد فاتورة شراء من إكسل/CSV
+            </button>
+          </div>
+
+          <!-- Supplier & Invoice Header -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">اسم المورد / الشركة *</label>
+              <input id="purSupplierName" type="text" placeholder="مثال: شركة سبأ فارما للأدوية" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold focus:border-teal-500 focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">رقم فاتورة المورد</label>
+              <input id="purInvoiceNumber" type="text" placeholder="مثال: SUP-2026-105" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold focus:border-teal-500 focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">تاريخ الفاتورة</label>
+              <input id="purDate" type="date" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold focus:border-teal-500 focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">طريقة الدفع</label>
+              <select id="purPaymentType" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold bg-white focus:border-teal-500 focus:outline-none">
+                <option value="cash">نقدي</option>
+                <option value="credit">آجل للمورد</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Add Item to Purchase Toolbar -->
+          <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-3">
+            <div class="flex flex-wrap gap-2">
+              <button onclick="openScanner('purchase')" class="px-4 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-bold text-xs sm:text-sm flex items-center gap-2 shadow-sm active:scale-95 transition">
+                <i class="fa-solid fa-barcode"></i> مسح باركود بالكاميرا
+              </button>
+              <div class="relative flex-1 min-w-[200px]">
+                <input id="purSearchMedInput" type="text" oninput="renderPurchaseSearchDropdown()" placeholder="ابحث لإضافة دواء موجود بالمخزن..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold focus:border-teal-500 focus:outline-none" />
+                <div id="purSearchDropdown" class="hidden absolute z-20 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-52 overflow-y-auto"></div>
+              </div>
+              <button onclick="openQuickAddPurchaseItem()" class="px-3.5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 transition">
+                <i class="fa-solid fa-plus"></i> صنف جديد سريع
+              </button>
+            </div>
+
+            <!-- Purchase Items Table -->
+            <div class="overflow-x-auto">
+              <table class="w-full text-right text-xs sm:text-sm border-collapse">
+                <thead>
+                  <tr class="bg-slate-200/70 text-slate-700">
+                    <th class="p-2.5 rounded-tr-lg">الدواء</th>
+                    <th class="p-2.5">الكمية (علب)</th>
+                    <th class="p-2.5">سعر الشراء</th>
+                    <th class="p-2.5">سعر البيع</th>
+                    <th class="p-2.5">تاريخ الانتهاء</th>
+                    <th class="p-2.5">الإجمالي</th>
+                    <th class="p-2.5 rounded-tl-lg text-center">حذف</th>
+                  </tr>
+                </thead>
+                <tbody id="purchaseItemsBody" class="divide-y divide-slate-200 bg-white">
+                  <tr>
+                    <td colspan="7" class="p-6 text-center text-slate-400 font-semibold">لم يتم إضافة أصناف بعد.. امسح الباركود أو ابحث عن دواء</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200">
+              <div class="text-base sm:text-lg font-extrabold text-teal-800">
+                إجمالي فاتورة الشراء: <span id="purGrandTotal">0 ر.ي</span>
+              </div>
+              <button onclick="savePurchaseInvoice()" class="px-6 py-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-extrabold text-sm shadow-md flex items-center gap-2 active:scale-95 transition">
+                <i class="fa-solid fa-floppy-disk"></i> حفظ الفاتورة وتحديث المخزن
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 5. INVOICES, DEBTS & REPORTS TAB ==================== -->
+      <section id="tab-invoices" class="tab-section hidden space-y-4">
+        <!-- Sub-tabs -->
+        <div class="bg-white p-2 rounded-2xl shadow-sm border border-slate-200/80 flex gap-1.5 overflow-x-auto no-scrollbar">
+          <button onclick="switchSubTab('salesHistory')" data-subtab="salesHistory" class="subtab-btn flex-1 min-w-[120px] py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm bg-teal-700 text-white transition">فواتير المبيعات</button>
+          <button onclick="switchSubTab('purchasesHistory')" data-subtab="purchasesHistory" class="subtab-btn flex-1 min-w-[120px] py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm bg-slate-100 text-slate-600 transition">فواتير الشراء</button>
+          <button onclick="switchSubTab('debts')" data-subtab="debts" class="subtab-btn flex-1 min-w-[120px] py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm bg-slate-100 text-slate-600 transition">سجل الآجل والعملاء</button>
+          <button onclick="switchSubTab('reports')" data-subtab="reports" class="subtab-btn flex-1 min-w-[120px] py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm bg-slate-100 text-slate-600 transition">تقرير الأرباح</button>
+        </div>
+
+        <!-- Sub-tab 1: Sales History -->
+        <div id="subtab-salesHistory" class="subtab-content space-y-3">
+          <div class="bg-white p-3 rounded-2xl shadow-sm border border-slate-200/80">
+            <input id="salesHistorySearch" type="text" oninput="renderSalesHistory()" placeholder="بحث برقم الفاتورة أو اسم العميل..." class="w-full px-4 py-2.5 rounded-xl bg-slate-100 text-sm font-semibold focus:bg-white focus:border-teal-500 border border-transparent focus:outline-none" />
+          </div>
+          <div id="salesHistoryList" class="space-y-2.5"></div>
+        </div>
+
+        <!-- Sub-tab 2: Purchase History -->
+        <div id="subtab-purchasesHistory" class="subtab-content hidden space-y-3">
+          <div id="purchasesHistoryList" class="space-y-2.5"></div>
+        </div>
+
+        <!-- Sub-tab 3: Credit / Debts -->
+        <div id="subtab-debts" class="subtab-content hidden space-y-3">
+          <div id="debtsList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+        </div>
+
+        <!-- Sub-tab 4: Reports -->
+        <div id="subtab-reports" class="subtab-content hidden space-y-4">
+          <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
+            <h3 class="font-extrabold text-slate-800 text-sm sm:text-base">تقرير الأرباح والمبيعات</h3>
+            <div class="flex gap-1.5">
+              <button onclick="setReportPeriod('today')" data-period="today" class="report-period-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-700 text-white">اليوم</button>
+              <button onclick="setReportPeriod('week')" data-period="week" class="report-period-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600">هذا الأسبوع</button>
+              <button onclick="setReportPeriod('month')" data-period="month" class="report-period-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600">هذا الشهر</button>
+              <button onclick="setReportPeriod('all')" data-period="all" class="report-period-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600">الكل</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80">
+              <div class="text-xs font-bold text-slate-500">إجمالي المبيعات</div>
+              <div id="repTotalSales" class="text-xl sm:text-2xl font-extrabold text-teal-700 mt-1">0 ر.ي</div>
+            </div>
+            <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80">
+              <div class="text-xs font-bold text-slate-500">إجمالي التكلفة</div>
+              <div id="repTotalCost" class="text-xl sm:text-2xl font-extrabold text-slate-700 mt-1">0 ر.ي</div>
+            </div>
+            <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80">
+              <div class="text-xs font-bold text-slate-500">صافي الربح</div>
+              <div id="repNetProfit" class="text-xl sm:text-2xl font-extrabold text-emerald-600 mt-1">0 ر.ي</div>
+            </div>
+          </div>
+
+          <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80">
+            <h4 class="font-extrabold text-slate-800 text-sm mb-3">الأدوية الأكثر مبيعاً</h4>
+            <div id="repTopMedicines" class="space-y-2"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 6. SETTINGS & BACKUP TAB ==================== -->
+      <section id="tab-settings" class="tab-section hidden space-y-4">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <!-- Pharmacy Info Form -->
+          <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80 space-y-4">
+            <h3 class="font-extrabold text-slate-800 text-base flex items-center gap-2 border-b pb-2.5">
+              <i class="fa-solid fa-store text-teal-600"></i> بيانات الصيدلية والإعدادات
+            </h3>
+            <div class="space-y-3">
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">اسم الصيدلية</label>
+                <input id="setPharmacyName" type="text" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold focus:border-teal-500 focus:outline-none" />
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-bold text-slate-600 mb-1">رقم الهاتف</label>
+                  <input id="setPharmacyPhone" type="tel" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold focus:border-teal-500 focus:outline-none" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-600 mb-1">العملة</label>
+                  <input id="setCurrency" type="text" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold focus:border-teal-500 focus:outline-none" />
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">العنوان</label>
+                <input id="setPharmacyAddress" type="text" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold focus:border-teal-500 focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">نص أسفل الفاتورة</label>
+                <input id="setFooterNote" type="text" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold focus:border-teal-500 focus:outline-none" />
+              </div>
+              <div class="flex items-center justify-between bg-slate-50 p-3 rounded-xl border border-slate-200">
+                <span class="text-sm font-bold text-slate-700"><i class="fa-solid fa-volume-high text-teal-600 ml-1.5"></i> صوت تنبيه مسح الباركود</span>
+                <label class="relative inline-flex items-center cursor-pointer">
+                  <input id="setSoundEnabled" type="checkbox" class="sr-only peer" checked />
+                  <div class="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:-translate-x-full after:content-[''] after:absolute after:top-[2px] after:right-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-teal-600"></div>
+                </label>
+              </div>
+              <button onclick="saveSettings()" class="w-full py-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-extrabold text-sm shadow transition">
+                <i class="fa-solid fa-check ml-1"></i> حفظ الإعدادات
+              </button>
+            </div>
+          </div>
+
+          <!-- Backup, Restore & PWA Info -->
+          <div class="space-y-4">
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80 space-y-3">
+              <h3 class="font-extrabold text-slate-800 text-base flex items-center gap-2 border-b pb-2.5">
+                <i class="fa-solid fa-database text-blue-600"></i> النسخ الاحتياطي والاستعادة
+              </h3>
+              <p class="text-xs text-slate-500 leading-relaxed">
+                يتم حفظ جميع بياناتك محلياً على جهازك ليعمل التطبيق بدون إنترنت. يُنصح بأخذ نسخة احتياطية دورية وحفظها في هاتفك أو Google Drive.
+              </p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button onclick="exportBackupJSON()" class="py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition">
+                  <i class="fa-solid fa-download"></i> تصدير نسخة احتياطية (JSON)
+                </button>
+                <label class="py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm cursor-pointer transition">
+                  <i class="fa-solid fa-upload"></i> استعادة نسخة احتياطية
+                  <input type="file" accept=".json" onchange="restoreBackupJSON(event)" class="hidden" />
+                </label>
+              </div>
+              <div class="pt-3 border-t border-slate-100">
+                <button onclick="confirmClearAllData()" class="w-full py-2.5 px-4 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition">
+                  <i class="fa-solid fa-trash-can"></i> مسح البيانات التجريبية والبدء من جديد
+                </button>
+              </div>
+            </div>
+
+            <!-- PWA Installation Guide Card -->
+            <div class="bg-gradient-to-br from-teal-700 to-teal-900 text-white p-5 rounded-2xl shadow-sm space-y-2.5">
+              <h3 class="font-extrabold text-base flex items-center gap-2">
+                <i class="fa-brands fa-android text-emerald-300 text-xl"></i> تثبيت التطبيق على هاتف الأندرويد (PWA)
+              </h3>
+              <p class="text-xs text-teal-100 leading-relaxed">
+                لتحويل هذا النظام إلى تطبيق مستقل بأيقونة على شاشة هاتفك مع تشغيل كاميرا الباركود مباشرة:
+              </p>
+              <ol class="text-xs text-teal-50 space-y-1.5 list-decimal list-inside">
+                <li>ارفع هذا الملف (<code class="bg-white/15 px-1.5 py-0.5 rounded">index.html</code>) مجاناً على <b>GitHub Pages</b> أو <b>Netlify</b> للحصول على رابط HTTPS آمن.</li>
+                <li>افتح الرابط من متصفح <b>Google Chrome</b> على هاتف الأندرويد.</li>
+                <li>اضغط على قائمة المتصفح (⋮) ثم اختر <b>"إضافة إلى الشاشة الرئيسية"</b> أو <b>"تثبيت التطبيق"</b>.</li>
+              </ol>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ==================== MOBILE BOTTOM NAVIGATION BAR ==================== -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 shadow-lg z-30 flex justify-around items-center px-1 py-1.5">
+    <button onclick="switchTab('dashboard')" data-mob-nav="dashboard" class="mob-nav-btn flex flex-col items-center justify-center py-1 px-2 rounded-xl text-teal-700">
+      <i class="fa-solid fa-chart-pie text-lg"></i>
+      <span class="text-[10px] font-bold mt-0.5">الرئيسية</span>
+    </button>
+    <button onclick="switchTab('pos')" data-mob-nav="pos" class="mob-nav-btn flex flex-col items-center justify-center py-1 px-2 rounded-xl text-slate-500">
+      <i class="fa-solid fa-cash-register text-lg"></i>
+      <span class="text-[10px] font-bold mt-0.5">البيع</span>
+    </button>
+    <button onclick="switchTab('inventory')" data-mob-nav="inventory" class="mob-nav-btn flex flex-col items-center justify-center py-1 px-2 rounded-xl text-slate-500">
+      <i class="fa-solid fa-boxes-stacked text-lg"></i>
+      <span class="text-[10px] font-bold mt-0.5">المخزن</span>
+    </button>
+    <button onclick="switchTab('purchases')" data-mob-nav="purchases" class="mob-nav-btn flex flex-col items-center justify-center py-1 px-2 rounded-xl text-slate-500">
+      <i class="fa-solid fa-truck-medical text-lg"></i>
+      <span class="text-[10px] font-bold mt-0.5">الشراء</span>
+    </button>
+    <button onclick="switchTab('invoices')" data-mob-nav="invoices" class="mob-nav-btn flex flex-col items-center justify-center py-1 px-2 rounded-xl text-slate-500">
+      <i class="fa-solid fa-file-invoice-dollar text-lg"></i>
+      <span class="text-[10px] font-bold mt-0.5">الفواتير</span>
+    </button>
+  </nav>
+
+  <!-- ==================== MODAL 1: ADD / EDIT MEDICINE ==================== -->
+  <div id="medicineModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-3">
+    <div class="bg-white rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="bg-teal-700 text-white px-5 py-3.5 flex items-center justify-between">
+        <h3 id="medModalTitle" class="font-extrabold text-base">إضافة دواء جديد</h3>
+        <button onclick="closeModal('medicineModal')" class="w-8 h-8 rounded-lg bg-white/15 hover:bg-white/25 flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <form id="medicineForm" onsubmit="saveMedicineForm(event)" class="p-4 sm:p-5 overflow-y-auto space-y-3">
+        <input type="hidden" id="medId" />
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">اسم الدواء التجاري *</label>
+            <input id="medName" required type="text" placeholder="مثال: بنادول إكسترا" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold focus:border-teal-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">الاسم العلمي</label>
+            <input id="medScientific" type="text" placeholder="مثال: Paracetamol + Caffeine" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold focus:border-teal-500 focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">الباركود *</label>
+            <div class="flex gap-1.5">
+              <input id="medBarcode" required type="text" placeholder="امسح أو أدخل الباركود" class="flex-1 px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold focus:border-teal-500 focus:outline-none" />
+              <button type="button" onclick="openScanner('medicine')" title="مسح بالكاميرا" class="px-3 py-2 rounded-xl bg-teal-700 text-white hover:bg-teal-800">
+                <i class="fa-solid fa-camera"></i>
+              </button>
+              <button type="button" onclick="generateRandomBarcode()" title="توليد باركود تلقائي" class="px-3 py-2 rounded-xl bg-slate-200 text-slate-700 hover:bg-slate-300">
+                <i class="fa-solid fa-wand-magic-sparkles"></i>
+              </button>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">التصنيف</label>
+            <input id="medCategory" type="text" placeholder="مسكنات، مضادات حيوية، فيتامينات..." class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold focus:border-teal-500 focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2.5">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">الأشرطة في العلبة</label>
+            <input id="medStripsPerBox" type="number" min="1" value="1" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold focus:border-teal-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">الكمية (علب)</label>
+            <input id="medBoxes" type="number" min="0" value="0" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold focus:border-teal-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">أشرطة إضافية</label>
+            <input id="medExtraStrips" type="number" min="0" value="0" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold focus:border-teal-500 focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2.5">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">سعر الشراء (علبة) *</label>
+            <input id="medCostPrice" type="number" min="0" step="any" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold focus:border-teal-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">سعر البيع (علبة) *</label>
+            <input id="medSellPrice" type="number" min="0" step="any" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold focus:border-teal-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">حد التنبيه (علب)</label>
+            <input id="medMinStock" type="number" min="0" value="5" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold focus:border-teal-500 focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">تاريخ الانتهاء *</label>
+            <input id="medExpiry" type="date" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold focus:border-teal-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">رقم التشغيلة</label>
+            <input id="medBatch" type="text" placeholder="B-2026" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold focus:border-teal-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">المورد</label>
+            <input id="medSupplier" type="text" placeholder="اسم المورد" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold focus:border-teal-500 focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+          <button type="button" onclick="closeModal('medicineModal')" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm">إلغاء</button>
+          <button type="submit" class="px-6 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-extrabold text-sm shadow">حفظ الدواء</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: CAMERA BARCODE SCANNER ==================== -->
+  <div id="scannerModal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-xs z-50 hidden items-center justify-center p-3">
+    <div class="bg-white rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+      <div class="bg-teal-800 text-white px-4 py-3 flex items-center justify-between">
+        <h3 class="font-extrabold text-sm sm:text-base flex items-center gap-2">
+          <i class="fa-solid fa-barcode"></i> ماسح الباركود بالكاميرا
+        </h3>
+        <button onclick="closeScanner()" class="w-8 h-8 rounded-lg bg-white/15 hover:bg-white/25 flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="p-4 space-y-3">
+        <!-- Camera Viewport -->
+        <div class="relative bg-slate-900 rounded-xl overflow-hidden min-h-[230px] flex items-center justify-center">
+          <div id="qr-reader" class="w-full"></div>
+          <div id="scannerLaser" class="scanner-laser hidden"></div>
+          <div id="scannerStatusMsg" class="text-center p-4 text-slate-200 text-xs sm:text-sm space-y-2">
+            <i class="fa-solid fa-camera text-3xl text-teal-400"></i>
+            <p>جاري تشغيل الكاميرا الخلفية...</p>
+          </div>
+        </div>
+
+        <!-- Manual Fallback & Demo Simulation -->
+        <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2.5">
+          <p class="text-xs font-bold text-slate-600">إدخال يدوي أو تجربة فورية بدون كاميرا:</p>
+          <div class="flex gap-2">
+            <input id="manualBarcodeInput" type="text" placeholder="أدخل رقم الباركود هنا..." class="flex-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-bold focus:border-teal-500 focus:outline-none" />
+            <button onclick="submitManualBarcode()" class="px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-bold text-xs sm:text-sm">تأكيد</button>
+          </div>
+          <button onclick="simulateBarcodeScan()" class="w-full py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-800 font-bold text-xs flex items-center justify-center gap-1.5 transition">
+            <i class="fa-solid fa-wand-magic-sparkles"></i> محاكاة مسح باركود تجريبي (من المخزن)
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 3: EXCEL / CSV IMPORT WIZARD ==================== -->
+  <div id="excelImportModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-3">
+    <div class="bg-white rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="bg-emerald-700 text-white px-5 py-3.5 flex items-center justify-between">
+        <h3 class="font-extrabold text-base flex items-center gap-2">
+          <i class="fa-solid fa-file-excel"></i> معالج استيراد الأدوية من إكسل / فاتورة شراء
+        </h3>
+        <button onclick="closeModal('excelImportModal')" class="w-8 h-8 rounded-lg bg-white/15 hover:bg-white/25 flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="p-4 sm:p-5 overflow-y-auto space-y-4">
+        <!-- File Upload Area -->
+        <div class="border-2 border-dashed border-emerald-300 bg-emerald-50/50 rounded-2xl p-5 text-center space-y-2">
+          <i class="fa-solid fa-cloud-arrow-up text-3xl text-emerald-600"></i>
+          <p class="text-sm font-bold text-slate-700">اختر ملف Excel (.xlsx, .xls) أو CSV</p>
+          <p class="text-xs text-slate-500">يدعم الأعمدة بالعربية أو الإنجليزية (اسم الدواء، الباركود، الكمية، سعر الشراء، سعر البيع، تاريخ الانتهاء...)</p>
+          <div class="flex flex-wrap justify-center gap-2 pt-2">
+            <label class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm cursor-pointer shadow-sm transition">
+              <i class="fa-solid fa-folder-open ml-1"></i> اختيار ملف
+              <input id="excelFileInput" type="file" accept=".xlsx,.xls,.csv" onchange="handleExcelFileSelect(event)" class="hidden" />
+            </label>
+            <button onclick="downloadExcelTemplate()" class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-xs sm:text-sm transition">
+              <i class="fa-solid fa-download ml-1 text-emerald-600"></i> تحميل نموذج جاهز
+            </button>
+          </div>
+        </div>
+
+        <!-- Import Mode Selection -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <label class="flex items-center gap-2.5 p-3 rounded-xl border-2 border-slate-200 cursor-pointer has-[:checked]:border-emerald-600 has-[:checked]:bg-emerald-50">
+            <input type="radio" name="importMode" value="inventory" checked onchange="toggleImportPurchaseFields()" class="accent-emerald-600 w-4 h-4" />
+            <div>
+              <div class="font-bold text-sm text-slate-800">إضافة / تحديث المخزن مباشرة</div>
+              <div class="text-[11px] text-slate-500">يضيف الكميات للأصناف الموجودة ويدرج الجديدة</div>
+            </div>
+          </label>
+          <label class="flex items-center gap-2.5 p-3 rounded-xl border-2 border-slate-200 cursor-pointer has-[:checked]:border-emerald-600 has-[:checked]:bg-emerald-50">
+            <input type="radio" name="importMode" value="purchase" onchange="toggleImportPurchaseFields()" class="accent-emerald-600 w-4 h-4" />
+            <div>
+              <div class="font-bold text-sm text-slate-800">استيراد كفاتورة شراء رسمية</div>
+              <div class="text-[11px] text-slate-500">يحدث المخزن ويسجل فاتورة في سجل المشتريات</div>
+            </div>
+          </label>
+        </div>
+
+        <!-- Optional Purchase Invoice Fields -->
+        <div id="importPurchaseFields" class="hidden grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">اسم المورد *</label>
+            <input id="importSupplierName" type="text" placeholder="مثال: شركة النصر للأدوية" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-semibold" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">رقم فاتورة المورد</label>
+            <input id="importInvoiceNo" type="text" placeholder="مثال: INV-908" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-semibold" />
+          </div>
+        </div>
+
+        <!-- Preview Table -->
+        <div id="excelPreviewContainer" class="hidden space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-emerald-700" id="excelPreviewCount">تم قراءة 0 صنف</span>
+          </div>
+          <div class="overflow-x-auto max-h-56 border border-slate-200 rounded-xl">
+            <table class="w-full text-right text-xs border-collapse">
+              <thead class="bg-slate-100 sticky top-0">
+                <tr>
+                  <th class="p-2">اسم الدواء</th>
+                  <th class="p-2">الباركود</th>
+                  <th class="p-2">الكمية</th>
+                  <th class="p-2">الشراء</th>
+                  <th class="p-2">البيع</th>
+                  <th class="p-2">الانتهاء</th>
+                </tr>
+              </thead>
+              <tbody id="excelPreviewBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="p-4 border-t border-slate-100 flex justify-end gap-2 bg-slate-50">
+        <button onclick="closeModal('excelImportModal')" class="px-4 py-2.5 rounded-xl bg-slate-200 text-slate-700 font-bold text-sm">إلغاء</button>
+        <button id="confirmExcelImportBtn" onclick="confirmExcelImport()" disabled class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white font-extrabold text-sm shadow">
+          تنفيذ الاستيراد
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 4: INVOICE VIEW / PRINT / PDF ==================== -->
+  <div id="invoiceModal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-xs z-50 hidden items-center justify-center p-3">
+    <div class="bg-white rounded-2xl w-full max-w-2xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="bg-slate-800 text-white px-4 py-3 flex flex-wrap items-center justify-between gap-2 no-print">
+        <div class="flex items-center gap-2">
+          <span class="font-extrabold text-sm">معاينة الفاتورة</span>
+          <div class="flex bg-slate-700 rounded-lg p-0.5 text-xs">
+            <button id="fmtThermalBtn" onclick="setInvoiceFormat('thermal')" class="px-2.5 py-1 rounded-md bg-teal-600 text-white font-bold">حراري 80mm</button>
+            <button id="fmtA4Btn" onclick="setInvoiceFormat('a4')" class="px-2.5 py-1 rounded-md text-slate-300 font-bold">رسمي A4</button>
+          </div>
+        </div>
+        <button onclick="closeModal('invoiceModal')" class="w-8 h-8 rounded-lg bg-white/15 hover:bg-white/25 flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <!-- Printable Area -->
+      <div class="p-4 overflow-y-auto bg-slate-100 flex justify-center">
+        <div id="invoicePrintArea" class="bg-white text-slate-900 p-5 rounded-xl shadow-sm border border-slate-200 w-full max-w-[340px] transition-all">
+          <!-- Dynamically populated -->
+        </div>
+      </div>
+
+      <div class="p-3.5 border-t border-slate-200 bg-white flex flex-wrap justify-end gap-2 no-print">
+        <button onclick="closeModal('invoiceModal')" class="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-sm">إغلاق</button>
+        <button onclick="downloadInvoicePDF()" class="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm flex items-center gap-2 shadow-sm">
+          <i class="fa-solid fa-file-pdf"></i> تحميل ملف PDF
+        </button>
+        <button onclick="window.print()" class="px-5 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-bold text-sm flex items-center gap-2 shadow-sm">
+          <i class="fa-solid fa-print"></i> طباعة
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 5: CUSTOM CONFIRM / PROMPT DIALOG ==================== -->
+  <div id="customDialogModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[60] hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-sm shadow-2xl overflow-hidden p-5 space-y-4">
+      <div class="flex items-start gap-3">
+        <div id="dialogIcon" class="w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center text-lg shrink-0">
+          <i class="fa-solid fa-circle-question"></i>
+        </div>
+        <div>
+          <h4 id="dialogTitle" class="font-extrabold text-slate-800 text-base">تأكيد الإجراء</h4>
+          <p id="dialogMessage" class="text-xs sm:text-sm text-slate-600 mt-1 leading-relaxed"></p>
+        </div>
+      </div>
+      <div id="dialogInputWrapper" class="hidden">
+        <input id="dialogInput" type="number" min="0" step="any" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold focus:border-teal-500 focus:outline-none" />
+      </div>
+      <div class="flex justify-end gap-2 pt-1">
+        <button onclick="closeCustomDialog(false)" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm">إلغاء</button>
+        <button id="dialogConfirmBtn" onclick="closeCustomDialog(true)" class="px-5 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-bold text-sm">تأكيد</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST NOTIFICATION CONTAINER ==================== -->
+  <div id="toastContainer" class="fixed top-4 left-4 z-[70] flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+  <!-- ==================== APPLICATION JAVASCRIPT ==================== -->
+  <script>
+    /* =========================================================================
+       1. PWA MANIFEST INJECTION (INLINE BLOB)
+       ========================================================================= */
+    (function setupPWAManifest() {
+      try {
+        const manifest = {
+          name: "نظام صيدليتي الذكي - PharmaPOS",
+          short_name: "صيدليتي الذكي",
+          description: "برنامج متكامل لإدارة الصيدليات والمبيعات والمخازن والباركود",
+          start_url: ".",
+          display: "standalone",
+          background_color: "#f1f5f9",
+          theme_color: "#0f766e",
+          dir: "rtl",
+          lang: "ar",
+          icons: [
+            {
+              src: "data:image/svg+xml;charset=utf-8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="36" fill="#0f766e"/><path d="M96 44v104M44 96h104" stroke="#ffffff" stroke-width="24" stroke-linecap="round"/></svg>'),
+              sizes: "192x192",
+              type: "image/svg+xml"
+            }
+          ]
+        };
+        const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+        const manifestURL = URL.createObjectURL(blob);
+        const link = document.createElement('link');
+        link.rel = 'manifest';
+        link.href = manifestURL;
+        document.head.appendChild(link);
+      } catch (e) {
+        console.warn('Manifest setup skipped:', e);
+      }
+    })();
+
+    /* =========================================================================
+       2. STATE MANAGEMENT & LOCALSTORAGE PERSISTENCE
+       ========================================================================= */
+    const STORAGE_KEY = 'pharmapos_pwa_state_v1';
+
+    let appState = {
+      settings: {
+        pharmacyName: 'صيدلية الشفاء النموذجية',
+        phone: '777123456',
+        address: 'صنعاء - شارع الزبيري - جوار المستشفى',
+        currency: 'ر.ي',
+        footerNote: 'نتمنى لكم الشفاء العاجل - الدواء أمانة',
+        soundEnabled: true
+      },
+      medicines: [],
+      sales: [],
+      purchases: [],
+      debts: [] // { id, customerName, phone, totalDebt, paidAmount, history: [] }
+    };
+
+    // Runtime UI state
+    let currentTab = 'dashboard';
+    let currentSubTab = 'salesHistory';
+    let currentInvFilter = 'all';
+    let currentReportPeriod = 'today';
+    let posCart = []; // { medId, unit: 'box'|'strip', qty }
+    let posPaymentType = 'cash';
+    let purchaseDraftItems = []; // { medId (or null), name, barcode, stripsPerBox, qtyBoxes, costPrice, sellPrice, expiry }
+    let activeScannerMode = 'pos'; // 'pos' | 'medicine' | 'purchase'
+    let html5QrCodeInstance = null;
+    let parsedExcelRows = [];
+    let currentViewingInvoice = null;
+    let currentInvoiceFormat = 'thermal';
+    let dialogResolveFn = null;
+
+    // Helper: format date YYYY-MM-DD with offset in days
+    function getDateOffset(days) {
+      const d = new Date();
+      d.setDate(d.getDate() + days);
+      return d.toISOString().split('T')[0];
+    }
+
+    // Load realistic Arabic/Yemeni demo pharmacy data
+    function getInitialDemoData() {
+      const todayStr = getDateOffset(0);
+      const demoMedicines = [
+        {
+          id: 'med_1', name: 'بنادول إكسترا', scientificName: 'Paracetamol 500mg + Caffeine 65mg',
+          barcode: '6281001001011', category: 'مسكنات وخافض حرارة',
+          stripsPerBox: 2, totalStrips: 45, costPrice: 1100, sellPrice: 1500,
+          minStockBoxes: 5, expiryDate: getDateOffset(420), batchNo: 'PN-2601', supplier: 'شركة سبأ فارما'
+        },
+        {
+          id: 'med_2', name: 'أوجمنتين 1 جم', scientificName: 'Amoxicillin + Clavulanic Acid 1g',
+          barcode: '6281001001028', category: 'مضادات حيوية',
+          stripsPerBox: 2, totalStrips: 24, costPrice: 3800, sellPrice: 4800,
+          minStockBoxes: 4, expiryDate: getDateOffset(310), batchNo: 'AG-882', supplier: 'مؤسسة ناتكو للأدوية'
+        },
+        {
+          id: 'med_3', name: 'أوميبرازول 20 ملجم', scientificName: 'Omeprazole 20mg',
+          barcode: '6281001001035', category: 'أدوية المعدة والقولون',
+          stripsPerBox: 3, totalStrips: 38, costPrice: 1400, sellPrice: 2000,
+          minStockBoxes: 5, expiryDate: getDateOffset(500), batchNo: 'OM-441', supplier: 'شركة سبأ فارما'
+        },
+        {
+          id: 'med_4', name: 'فيتامين سي فوار 1000', scientificName: 'Ascorbic Acid 1000mg',
+          barcode: '6281001001042', category: 'فيتامينات ومكملات',
+          stripsPerBox: 1, totalStrips: 3, costPrice: 1600, sellPrice: 2200,
+          minStockBoxes: 5, expiryDate: getDateOffset(260), batchNo: 'VC-109', supplier: 'الشرق الأوسط للأدوية'
+        }, // Low stock alert item!
+        {
+          id: 'med_5', name: 'كاتافلام 50 ملجم', scientificName: 'Diclofenac Potassium 50mg',
+          barcode: '6281001001059', category: 'مسكنات ومضادات التهاب',
+          stripsPerBox: 2, totalStrips: 18, costPrice: 1900, sellPrice: 2600,
+          minStockBoxes: 4, expiryDate: getDateOffset(45), batchNo: 'CT-094', supplier: 'مؤسسة ناتكو للأدوية'
+        }, // Expiring soon alert item (45 days)!
+        {
+          id: 'med_6', name: 'شراب أوبلكس للسعال', scientificName: 'Oxomemazine + Guaifenesin',
+          barcode: '6281001001066', category: 'أدوية السعال والبرد',
+          stripsPerBox: 1, totalStrips: 15, costPrice: 1200, sellPrice: 1700,
+          minStockBoxes: 4, expiryDate: getDateOffset(380), batchNo: 'OP-552', supplier: 'شركة سبأ فارما'
+        },
+        {
+          id: 'med_7', name: 'أنسولين لانتوس سولوستار', scientificName: 'Insulin Glargine 100U/ml',
+          barcode: '6281001001073', category: 'أدوية السكري',
+          stripsPerBox: 5, totalStrips: 25, costPrice: 16500, sellPrice: 19500,
+          minStockBoxes: 2, expiryDate: getDateOffset(210), batchNo: 'LN-771', supplier: 'الشرق الأوسط للأدوية'
+        },
+        {
+          id: 'med_8', name: 'مرهم فيوسيدين 15 جم', scientificName: 'Fusidic Acid 2%',
+          barcode: '6281001001080', category: 'مراهم وجلدية',
+          stripsPerBox: 1, totalStrips: 22, costPrice: 1800, sellPrice: 2500,
+          minStockBoxes: 5, expiryDate: getDateOffset(600), batchNo: 'FC-312', supplier: 'مؤسسة ناتكو للأدوية'
+        }
+      ];
+
+      const demoSales = [
+        {
+          id: 'INV-1001', date: todayStr, time: '10:15 ص',
+          customerName: 'عميل نقدي', customerPhone: '', paymentType: 'cash',
+          items: [
+            { medId: 'med_1', name: 'بنادول إكسترا', unit: 'box', qty: 2, unitPrice: 1500, costUnit: 1100, stripsDeducted: 4, total: 3000 },
+            { medId: 'med_2', name: 'أوجمنتين 1 جم', unit: 'strip', qty: 1, unitPrice: 2400, costUnit: 1900, stripsDeducted: 1, total: 2400 }
+          ],
+          subtotal: 5400, discount: 200, total: 5200, totalCost: 4100, returned: false
+        },
+        {
+          id: 'INV-1002', date: todayStr, time: '01:30 م',
+          customerName: 'أحمد محمد الصالحي', customerPhone: '771234567', paymentType: 'credit',
+          items: [
+            { medId: 'med_7', name: 'أنسولين لانتوس سولوستار', unit: 'strip', qty: 2, unitPrice: 3900, costUnit: 3300, stripsDeducted: 2, total: 7800 }
+          ],
+          subtotal: 7800, discount: 0, total: 7800, totalCost: 6600, returned: false
+        }
+      ];
+
+      const demoPurchases = [
+        {
+          id: 'PUR-5001', supplierInvoiceNo: 'SB-2026-88', supplierName: 'شركة سبأ فارما',
+          date: getDateOffset(-3), paymentType: 'cash',
+          items: [
+            { name: 'بنادول إكسترا', barcode: '6281001001011', qtyBoxes: 20, costPrice: 1100, sellPrice: 1500, expiryDate: getDateOffset(420), total: 22000 },
+            { name: 'أوميبرازول 20 ملجم', barcode: '6281001001035', qtyBoxes: 15, costPrice: 1400, sellPrice: 2000, expiryDate: getDateOffset(500), total: 21000 }
+          ],
+          total: 43000
+        }
+      ];
+
+      const demoDebts = [
+        {
+          id: 'debt_1', customerName: 'أحمد محمد الصالحي', phone: '771234567',
+          totalDebt: 7800, paidAmount: 2000,
+          history: [
+            { date: todayStr, type: 'charge', amount: 7800, note: 'فاتورة مبيعات آجل #INV-1002' },
+            { date: todayStr, type: 'payment', amount: 2000, note: 'دفعة أولى نقداً' }
+          ]
+        }
+      ];
+
+      return {
+        settings: appState.settings,
+        medicines: demoMedicines,
+        sales: demoSales,
+        purchases: demoPurchases,
+        debts: demoDebts
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.medicines)) {
+            appState = parsed;
+            return;
+          }
+        }
+      } catch (e) {
+        console.error('Error loading state:', e);
+      }
+      appState = getInitialDemoData();
+      saveState();
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (e) {
+        showToast('تنبيه: مساحة التخزين المحلي ممتلئة!', 'error');
+      }
+    }
+
+    /* =========================================================================
+       3. UTILITIES: ESCAPE HTML, CURRENCY, STOCK MATH, AUDIO BEEP, TOASTS
+       ========================================================================= */
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function formatMoney(num) {
+      const val = Math.round(Number(num) || 0);
+      return val.toLocaleString('en-US') + ' ' + escapeHtml(appState.settings.currency || 'ر.ي');
+    }
+
+    function formatStockText(med) {
+      const spb = Math.max(1, Number(med.stripsPerBox) || 1);
+      const total = Math.max(0, Number(med.totalStrips) || 0);
+      if (spb === 1) return `${total} علبة`;
+      const boxes = Math.floor(total / spb);
+      const strips = total % spb;
+      if (boxes > 0 && strips > 0) return `${boxes} علبة و ${strips} شريط`;
+      if (boxes > 0) return `${boxes} علبة`;
+      return `${strips} شريط`;
+    }
+
+    function getDaysUntilExpiry(expiryDateStr) {
+      if (!expiryDateStr) return 9999;
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const exp = new Date(expiryDateStr);
+      exp.setHours(0, 0, 0, 0);
+      return Math.ceil((exp - today) / (1000 * 60 * 60 * 24));
+    }
+
+    function getExpiryBadge(expiryDateStr) {
+      const days = getDaysUntilExpiry(expiryDateStr);
+      if (days <= 0) {
+        return `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-100 text-red-700">منتهي الصلاحية</span>`;
+      } else if (days <= 90) {
+        return `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">ينتهي خلال ${days} يوم</span>`;
+      }
+      return `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700">${escapeHtml(expiryDateStr)}</span>`;
+    }
+
+    // Web Audio API Beep Sound
+    function playBeep(freq = 1050, duration = 0.09) {
+      if (!appState.settings.soundEnabled) return;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, ctx.currentTime);
+        gain.gain.setValueAtTime(0.12, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    // Toast Notification
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        success: 'bg-teal-800 text-white border-teal-600',
+        error: 'bg-red-600 text-white border-red-400',
+        warning: 'bg-amber-600 text-white border-amber-400',
+        info: 'bg-slate-800 text-white border-slate-600'
+      };
+      const icons = {
+        success: 'fa-circle-check',
+        error: 'fa-circle-xmark',
+        warning: 'fa-triangle-exclamation',
+        info: 'fa-circle-info'
+      };
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-xs sm:text-sm font-bold transition-all duration-300 transform translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+      toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info} text-base shrink-0"></i><span>${escapeHtml(message)}</span>`;
+      container.appendChild(toast);
+      requestAnimationFrame(() => {
+        toast.classList.remove('translate-y-2', 'opacity-0');
+      });
+      setTimeout(() => {
+        toast.classList.add('opacity-0', '-translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    // Custom Confirm / Prompt Dialog (replaces alert/confirm/prompt)
+    function showCustomDialog({ title, message, showInput = false, inputPlaceholder = '', defaultValue = '', confirmText = 'تأكيد', isDanger = false }) {
+      return new Promise((resolve) => {
+        dialogResolveFn = resolve;
+        document.getElementById('dialogTitle').textContent = title;
+        document.getElementById('dialogMessage').textContent = message;
+        const inputWrap = document.getElementById('dialogInputWrapper');
+        const inputEl = document.getElementById('dialogInput');
+        if (showInput) {
+          inputWrap.classList.remove('hidden');
+          inputEl.placeholder = inputPlaceholder;
+          inputEl.value = defaultValue;
+          setTimeout(() => inputEl.focus(), 100);
+        } else {
+          inputWrap.classList.add('hidden');
+        }
+        const confirmBtn = document.getElementById('dialogConfirmBtn');
+        confirmBtn.textContent = confirmText;
+        confirmBtn.className = isDanger
+          ? 'px-5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm'
+          : 'px-5 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-bold text-sm';
+
+        const modal = document.getElementById('customDialogModal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      });
+    }
+
+    function closeCustomDialog(confirmed) {
+      const modal = document.getElementById('customDialogModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      if (dialogResolveFn) {
+        const inputWrap = document.getElementById('dialogInputWrapper');
+        if (!confirmed) {
+          dialogResolveFn(null);
+        } else if (!inputWrap.classList.contains('hidden')) {
+          dialogResolveFn(document.getElementById('dialogInput').value);
+        } else {
+          dialogResolveFn(true);
+        }
+        dialogResolveFn = null;
+      }
+    }
+
+    function openModal(id) {
+      const el = document.getElementById(id);
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      el.classList.add('hidden');
+      el.classList.remove('flex');
+    }
+
+    /* =========================================================================
+       4. NAVIGATION & TAB SWITCHING
+       ========================================================================= */
+    const tabTitles = {
+      dashboard: 'لوحة التحكم',
+      pos: 'نقطة البيع (POS)',
+      inventory: 'المخزن والأدوية',
+      purchases: 'المشتريات وفواتير الشراء',
+      invoices: 'الفواتير والآجل والتقارير',
+      settings: 'الإعدادات والنسخ الاحتياطي'
+    };
+
+    function switchTab(tabName) {
+      currentTab = tabName;
+      document.querySelectorAll('.tab-section').forEach(s => s.classList.add('hidden'));
+      const target = document.getElementById(`tab-${tabName}`);
+      if (target) target.classList.remove('hidden');
+
+      document.getElementById('headerTitle').textContent = tabTitles[tabName] || 'نظام صيدليتي الذكي';
+
+      // Desktop sidebar active state
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        if (btn.dataset.nav === tabName) {
+          btn.classList.add('bg-white/15', 'text-white', 'shadow-sm');
+          btn.classList.remove('text-teal-100', 'hover:bg-white/10');
+        } else {
+          btn.classList.remove('bg-white/15', 'text-white', 'shadow-sm');
+          btn.classList.add('text-teal-100', 'hover:bg-white/10');
+        }
+      });
+
+      // Mobile bottom nav active state
+      document.querySelectorAll('.mob-nav-btn').forEach(btn => {
+        if (btn.dataset.mobNav === tabName) {
+          btn.classList.add('text-teal-700', 'bg-teal-50');
+          btn.classList.remove('text-slate-500');
+        } else {
+          btn.classList.remove('text-teal-700', 'bg-teal-50');
+          btn.classList.add('text-slate-500');
+        }
+      });
+
+      // Refresh view data
+      if (tabName === 'dashboard') renderDashboard();
+      if (tabName === 'pos') { renderPosProducts(); renderPosCart(); }
+      if (tabName === 'inventory') renderInventory();
+      if (tabName === 'purchases') renderPurchaseDraft();
+      if (tabName === 'invoices') renderInvoicesSection();
+      if (tabName === 'settings') loadSettingsForm();
+    }
+
+    /* =========================================================================
+       5. DASHBOARD MODULE
+       ========================================================================= */
+    function renderDashboard() {
+      const todayStr = getDateOffset(0);
+      const todaySales = appState.sales.filter(s => s.date === todayStr && !s.returned);
+      const totalTodaySales = todaySales.reduce((sum, s) => sum + s.total, 0);
+      const totalTodayProfit = todaySales.reduce((sum, s) => sum + (s.total - (s.totalCost || 0)), 0);
+
+      // Inventory Value (based on cost price per strip * totalStrips)
+      let invValue = 0;
+      const expiringItems = [];
+      const lowStockItems = [];
+
+      appState.medicines.forEach(med => {
+        const spb = Math.max(1, Number(med.stripsPerBox) || 1);
+        const costPerStrip = (Number(med.costPrice) || 0) / spb;
+        invValue += costPerStrip * (Number(med.totalStrips) || 0);
+
+        const days = getDaysUntilExpiry(med.expiryDate);
+        if (days <= 90) expiringItems.push({ med, days });
+
+        const boxes = Math.floor((Number(med.totalStrips) || 0) / spb);
+        if (boxes <= (Number(med.minStockBoxes) || 0)) lowStockItems.push({ med, boxes });
+      });
+
+      const pendingCredit = appState.debts.reduce((sum, d) => sum + Math.max(0, d.totalDebt - d.paidAmount), 0);
+      const activeDebtors = appState.debts.filter(d => (d.totalDebt - d.paidAmount) > 0).length;
+
+      document.getElementById('kpiTodaySales').textContent = formatMoney(totalTodaySales);
+      document.getElementById('kpiTodayCount').textContent = `${todaySales.length} فاتورة اليوم`;
+      document.getElementById('kpiTodayProfit').textContent = formatMoney(totalTodayProfit);
+      document.getElementById('kpiInventoryValue').textContent = formatMoney(invValue);
+      document.getElementById('kpiTotalItems').textContent = `${appState.medicines.length} صنف مسجل`;
+      document.getElementById('kpiPendingCredit').textContent = formatMoney(pendingCredit);
+      document.getElementById('kpiDebtorsCount').textContent = `${activeDebtors} عميل آجل`;
+
+      // Render Expiry Alerts
+      expiringItems.sort((a, b) => a.days - b.days);
+      document.getElementById('expiryAlertCount').textContent = expiringItems.length;
+      const expEl = document.getElementById('dashboardExpiryList');
+      if (expiringItems.length === 0) {
+        expEl.innerHTML = `<div class="text-center py-6 text-slate-400 text-xs font-bold">ممتاز! لا توجد أدوية قريبة الانتهاء حالياً.</div>`;
+      } else {
+        expEl.innerHTML = expiringItems.map(({ med }) => `
+          <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+            <div class="min-w-0">
+              <div class="font-bold text-slate-800 text-xs sm:text-sm truncate">${escapeHtml(med.name)}</div>
+              <div class="text-[11px] text-slate-500">المتوفر: ${formatStockText(med)}</div>
+            </div>
+            <div class="shrink-0 mr-2">${getExpiryBadge(med.expiryDate)}</div>
+          </div>
+        `).join('');
+      }
+
+      // Render Low Stock Alerts
+      document.getElementById('lowStockAlertCount').textContent = lowStockItems.length;
+      const lowEl = document.getElementById('dashboardLowStockList');
+      if (lowStockItems.length === 0) {
+        lowEl.innerHTML = `<div class="text-center py-6 text-slate-400 text-xs font-bold">المخزون بحالة ممتازة! لا توجد نواقص.</div>`;
+      } else {
+        lowEl.innerHTML = lowStockItems.map(({ med }) => `
+          <div class="flex items-center justify-between p-2.5 rounded-xl bg-amber-50/60 border border-amber-100">
+            <div class="min-w-0">
+              <div class="font-bold text-slate-800 text-xs sm:text-sm truncate">${escapeHtml(med.name)}</div>
+              <div class="text-[11px] text-slate-500">الحد الأدنى: ${med.minStockBoxes} علبة</div>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 shrink-0 mr-2">
+              المتبقي: ${formatStockText(med)}
+            </span>
+          </div>
+        `).join('');
+      }
+    }
+
+    /* =========================================================================
+       6. POS (SALES) MODULE
+       ========================================================================= */
+    function renderPosProducts() {
+      const q = (document.getElementById('posSearchInput').value || '').trim().toLowerCase();
+      const filtered = appState.medicines.filter(m =>
+        !q ||
+        m.name.toLowerCase().includes(q) ||
+        (m.scientificName && m.scientificName.toLowerCase().includes(q)) ||
+        (m.barcode && m.barcode.toLowerCase().includes(q))
+      );
+
+      const grid = document.getElementById('posProductsGrid');
+      if (filtered.length === 0) {
+        grid.innerHTML = `<div class="col-span-full bg-white p-8 rounded-2xl text-center text-slate-400 font-bold text-sm">لا توجد أدوية مطابقة للبحث</div>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(med => {
+        const spb = Math.max(1, Number(med.stripsPerBox) || 1);
+        const stripPrice = Math.round((Number(med.sellPrice) || 0) / spb);
+        const outOfStock = (Number(med.totalStrips) || 0) <= 0;
+        const isExpired = getDaysUntilExpiry(med.expiryDate) <= 0;
+
+        return `
+          <div onclick="${outOfStock ? '' : `addToPosCart('${med.id}')`}" class="bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-xs hover:border-teal-500 hover:shadow-md transition cursor-pointer flex flex-col justify-between ${outOfStock ? 'opacity-55 cursor-not-allowed' : 'active:scale-[0.98]'}">
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <h4 class="font-extrabold text-slate-800 text-sm leading-snug">${escapeHtml(med.name)}</h4>
+                ${getExpiryBadge(med.expiryDate)}
+              </div>
+              <p class="text-[11px] text-slate-400 truncate mt-0.5">${escapeHtml(med.scientificName || med.category || '')}</p>
+            </div>
+            <div class="mt-3 pt-2.5 border-t border-slate-100 flex items-end justify-between">
+              <div>
+                <div class="text-sm font-extrabold text-teal-700">${formatMoney(med.sellPrice)} <span class="text-[10px] font-semibold text-slate-500">/ علبة</span></div>
+                ${spb > 1 ? `<div class="text-[11px] font-bold text-slate-500">${formatMoney(stripPrice)} / شريط</div>` : ''}
+              </div>
+              <span class="px-2 py-1 rounded-lg text-[11px] font-bold ${outOfStock ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-700'}">
+                ${outOfStock ? 'نفد المخزون' : formatStockText(med)}
+              </span>
+            </div>
+            ${isExpired ? `<div class="mt-1.5 text-[10px] text-red-600 font-bold"><i class="fa-solid fa-triangle-exclamation"></i> تنبيه: هذا الدواء منتهي الصلاحية</div>` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function addToPosCart(medId) {
+      const med = appState.medicines.find(m => m.id === medId);
+      if (!med) return;
+      if (med.totalStrips <= 0) {
+        showToast('الكمية غير متوفرة في المخزن!', 'error');
+        return;
+      }
+      if (getDaysUntilExpiry(med.expiryDate) <= 0) {
+        showToast(`تحذير: الدواء "${med.name}" منتهي الصلاحية!`, 'warning');
+      }
+
+      const spb = Math.max(1, Number(med.stripsPerBox) || 1);
+      const existing = posCart.find(item => item.medId === medId);
+      if (existing) {
+        const neededStrips = (existing.qty + 1) * (existing.unit === 'box' ? spb : 1);
+        if (neededStrips > med.totalStrips) {
+          showToast('الكمية المطلوبة تتجاوز المتوفر في المخزن!', 'warning');
+          return;
+        }
+        existing.qty += 1;
+      } else {
+        // Default to box if at least 1 full box exists, else strip
+        const defaultUnit = med.totalStrips >= spb ? 'box' : 'strip';
+        posCart.push({ medId, unit: defaultUnit, qty: 1 });
+      }
+      playBeep();
+      renderPosCart();
+    }
+
+    function toggleCartItemUnit(index) {
+      const item = posCart[index];
+      const med = appState.medicines.find(m => m.id === item.medId);
+      if (!med) return;
+      const spb = Math.max(1, Number(med.stripsPerBox) || 1);
+      if (spb === 1) return;
+
+      const newUnit = item.unit === 'box' ? 'strip' : 'box';
+      const neededStrips = item.qty * (newUnit === 'box' ? spb : 1);
+      if (neededStrips > med.totalStrips) {
+        item.qty = Math.max(1, Math.floor(med.totalStrips / spb));
+        if (item.qty === 0) {
+          showToast('لا توجد علبة كاملة متوفرة، البيع متاح بالشريط فقط', 'warning');
+          return;
+        }
+      }
+      item.unit = newUnit;
+      renderPosCart();
+    }
+
+    function updateCartQty(index, delta) {
+      const item = posCart[index];
+      const med = appState.medicines.find(m => m.id === item.medId);
+      if (!med) return;
+      const spb = Math.max(1, Number(med.stripsPerBox) || 1);
+      const newQty = item.qty + delta;
+      if (newQty <= 0) {
+        posCart.splice(index, 1);
+      } else {
+        const neededStrips = newQty * (item.unit === 'box' ? spb : 1);
+        if (neededStrips > med.totalStrips) {
+          showToast('تجاوزت الكمية المتوفرة في المخزن', 'warning');
+          return;
+        }
+        item.qty = newQty;
+      }
+      renderPosCart();
+    }
+
+    function clearPosCart() {
+      posCart = [];
+      document.getElementById('posDiscountInput').value = 0;
+      renderPosCart();
+    }
+
+    function setPosPaymentType(type) {
+      posPaymentType = type;
+      const cashBtn = document.getElementById('payCashBtn');
+      const creditBtn = document.getElementById('payCreditBtn');
+      const nameInput = document.getElementById('posCustomerName');
+
+      if (type === 'cash') {
+        cashBtn.className = 'py-2.5 rounded-xl font-bold text-sm border-2 border-teal-600 bg-teal-50 text-teal-800 transition';
+        creditBtn.className = 'py-2.5 rounded-xl font-bold text-sm border-2 border-slate-200 bg-white text-slate-600 transition';
+        nameInput.placeholder = 'اسم العميل (اختياري للنقدي)';
+      } else {
+        creditBtn.className = 'py-2.5 rounded-xl font-bold text-sm border-2 border-amber-500 bg-amber-50 text-amber-800 transition';
+        cashBtn.className = 'py-2.5 rounded-xl font-bold text-sm border-2 border-slate-200 bg-white text-slate-600 transition';
+        nameInput.placeholder = 'اسم العميل (مطلوب للآجل) *';
+      }
+    }
+
+    function renderPosCart() {
+      const container = document.getElementById('posCartItems');
+      document.getElementById('posCartBadge').textContent = posCart.length;
+
+      if (posCart.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-8 text-slate-400 text-sm">
+            <i class="fa-solid fa-basket-shopping text-3xl mb-2 block opacity-40"></i>
+            السلة فارغة.. اختر دواءً أو امسح الباركود
+          </div>`;
+        document.getElementById('posSubtotal').textContent = formatMoney(0);
+        document.getElementById('posGrandTotal').textContent = formatMoney(0);
+        return;
+      }
+
+      let subtotal = 0;
+      container.innerHTML = posCart.map((item, idx) => {
+        const med = appState.medicines.find(m => m.id === item.medId);
+        if (!med) return '';
+        const spb = Math.max(1, Number(med.stripsPerBox) || 1);
+        const unitPrice = item.unit === 'box' ? Number(med.sellPrice) : Math.round(Number(med.sellPrice) / spb);
+        const lineTotal = unitPrice * item.qty;
+        subtotal += lineTotal;
+
+        return `
+          <div class="pt-2.5 first:pt-0 flex items-center justify-between gap-2">
+            <div class="min-w-0 flex-1">
+              <div class="font-bold text-slate-800 text-xs sm:text-sm truncate">${escapeHtml(med.name)}</div>
+              <div class="flex items-center gap-1.5 mt-1">
+                <button onclick="toggleCartItemUnit(${idx})" class="px-2 py-0.5 rounded-md text-[11px] font-bold ${spb > 1 ? 'bg-teal-100 text-teal-800 hover:bg-teal-200 cursor-pointer' : 'bg-slate-100 text-slate-500 cursor-default'}">
+                  ${item.unit === 'box' ? 'علبة' : 'شريط'} ${spb > 1 ? '<i class="fa-solid fa-repeat mr-0.5 text-[9px]"></i>' : ''}
+                </button>
+                <span class="text-[11px] text-slate-500 font-semibold">${formatMoney(unitPrice)}</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button onclick="updateCartQty(${idx}, -1)" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold">-</button>
+              <span class="w-6 text-center font-extrabold text-sm">${item.qty}</span>
+              <button onclick="updateCartQty(${idx}, 1)" class="w-7 h-7 rounded-lg bg-teal-100 hover:bg-teal-200 text-teal-800 font-bold">+</button>
+            </div>
+            <div class="text-left font-extrabold text-xs sm:text-sm text-slate-800 w-20 shrink-0">
+              ${formatMoney(lineTotal)}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const discount = Math.max(0, Number(document.getElementById('posDiscountInput').value) || 0);
+      const grandTotal = Math.max(0, subtotal - discount);
+      document.getElementById('posSubtotal').textContent = formatMoney(subtotal);
+      document.getElementById('posGrandTotal').textContent = formatMoney(grandTotal);
+    }
+
+    async function completeSale() {
+      if (posCart.length === 0) {
+        showToast('السلة فارغة! أضف أدوية أولاً.', 'warning');
+        return;
+      }
+
+      const customerName = document.getElementById('posCustomerName').value.trim();
+      const customerPhone = document.getElementById('posCustomerPhone').value.trim();
+
+      if (posPaymentType === 'credit' && !customerName) {
+        showToast('يرجى إدخال اسم العميل للبيع بالآجل', 'error');
+        document.getElementById('posCustomerName').focus();
+        return;
+      }
+
+      // Check for expired items in cart
+      const expiredInCart = posCart.filter(c => {
+        const m = appState.medicines.find(x => x.id === c.medId);
+        return m && getDaysUntilExpiry(m.expiryDate) <= 0;
+      });
+      if (expiredInCart.length > 0) {
+        const proceed = await showCustomDialog({
+          title: 'تحذير: دواء منتهي الصلاحية',
+          message: 'توجد أدوية منتهية الصلاحية في السلة! هل أنت متأكد من رغبتك في إتمام البيع؟',
+          confirmText: 'متابعة البيع',
+          isDanger: true
+        });
+        if (!proceed) return;
+      }
+
+      let subtotal = 0;
+      let totalCost = 0;
+      const invoiceItems = [];
+
+      // Validate & prepare deduction
+      for (const item of posCart) {
+        const med = appState.medicines.find(m => m.id === item.medId);
+        if (!med) continue;
+        const spb = Math.max(1, Number(med.stripsPerBox) || 1);
+        const stripsDeducted = item.qty * (item.unit === 'box' ? spb : 1);
+        if (stripsDeducted > med.totalStrips) {
+          showToast(`الكمية غير كافية للدواء: ${med.name}`, 'error');
+          return;
+        }
+        const unitPrice = item.unit === 'box' ? Number(med.sellPrice) : Math.round(Number(med.sellPrice) / spb);
+        const costUnit = item.unit === 'box' ? Number(med.costPrice) : Math.round(Number(med.costPrice) / spb);
+        const lineTotal = unitPrice * item.qty;
+        subtotal += lineTotal;
+        totalCost += costUnit * item.qty;
+
+        invoiceItems.push({
+          medId: med.id, name: med.name, unit: item.unit, qty: item.qty,
+          unitPrice, costUnit, stripsDeducted, total: lineTotal
+        });
+      }
+
+      // Deduct stock
+      invoiceItems.forEach(item => {
+        const med = appState.medicines.find(m => m.id === item.medId);
+        if (med) med.totalStrips = Math.max(0, med.totalStrips - item.stripsDeducted);
+      });
+
+      const discount = Math.max(0, Number(document.getElementById('posDiscountInput').value) || 0);
+      const grandTotal = Math.max(0, subtotal - discount);
+      const now = new Date();
+      const invId = 'INV-' + (1001 + appState.sales.length);
+
+      const newSale = {
+        id: invId,
+        date: getDateOffset(0),
+        time: now.toLocaleTimeString('ar-YE', { hour: '2-digit', minute: '2-digit' }),
+        customerName: customerName || 'عميل نقدي',
+        customerPhone,
+        paymentType: posPaymentType,
+        items: invoiceItems,
+        subtotal,
+        discount,
+        total: grandTotal,
+        totalCost,
+        returned: false
+      };
+
+      appState.sales.unshift(newSale);
+
+      // Add to Debts ledger if credit
+      if (posPaymentType === 'credit') {
+        let debtor = appState.debts.find(d => d.customerName === customerName);
+        if (debtor) {
+          debtor.totalDebt += grandTotal;
+          if (customerPhone) debtor.phone = customerPhone;
+          debtor.history.unshift({ date: newSale.date, type: 'charge', amount: grandTotal, note: `فاتورة مبيعات آجل #${invId}` });
+        } else {
+          appState.debts.unshift({
+            id: 'debt_' + Date.now(),
+            customerName,
+            phone: customerPhone,
+            totalDebt: grandTotal,
+            paidAmount: 0,
+            history: [{ date: newSale.date, type: 'charge', amount: grandTotal, note: `فاتورة مبيعات آجل #${invId}` }]
+          });
+        }
+      }
+
+      saveState();
+      clearPosCart();
+      document.getElementById('posCustomerName').value = '';
+      document.getElementById('posCustomerPhone').value = '';
+      setPosPaymentType('cash');
+      renderPosProducts();
+      playBeep(1350, 0.14);
+      showToast(`تم إصدار الفاتورة ${invId} بنجاح`, 'success');
+      openInvoiceModal(newSale, 'sale');
+    }
+
+    /* =========================================================================
+       7. INVENTORY MODULE
+       ========================================================================= */
+    function setInvFilter(filter) {
+      currentInvFilter = filter;
+      document.querySelectorAll('.inv-filter-btn').forEach(btn => {
+        if (btn.dataset.invFilter === filter) {
+          btn.className = 'inv-filter-btn px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap bg-teal-700 text-white';
+        } else {
+          btn.className = 'inv-filter-btn px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap bg-slate-100 text-slate-600';
+        }
+      });
+      renderInventory();
+    }
+
+    function renderInventory() {
+      const q = (document.getElementById('invSearchInput').value || '').trim().toLowerCase();
+      const filtered = appState.medicines.filter(m => {
+        const matchesSearch = !q ||
+          m.name.toLowerCase().includes(q) ||
+          (m.scientificName && m.scientificName.toLowerCase().includes(q)) ||
+          (m.barcode && m.barcode.toLowerCase().includes(q)) ||
+          (m.category && m.category.toLowerCase().includes(q));
+        if (!matchesSearch) return false;
+
+        const spb = Math.max(1, Number(m.stripsPerBox) || 1);
+        const boxes = Math.floor((Number(m.totalStrips) || 0) / spb);
+        const days = getDaysUntilExpiry(m.expiryDate);
+
+        if (currentInvFilter === 'low') return boxes <= (Number(m.minStockBoxes) || 0);
+        if (currentInvFilter === 'expiring') return days > 0 && days <= 90;
+        if (currentInvFilter === 'expired') return days <= 0;
+        return true;
+      });
+
+      const list = document.getElementById('inventoryList');
+      if (filtered.length === 0) {
+        list.innerHTML = `<div class="col-span-full bg-white p-10 rounded-2xl text-center text-slate-400 font-bold text-sm">لا توجد أصناف مطابقة</div>`;
+        return;
+      }
+
+      list.innerHTML = filtered.map(med => {
+        const spb = Math.max(1, Number(med.stripsPerBox) || 1);
+        const boxes = Math.floor((Number(med.totalStrips) || 0) / spb);
+        const isLow = boxes <= (Number(med.minStockBoxes) || 0);
+
+        return `
+          <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 flex flex-col justify-between gap-3">
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <h4 class="font-extrabold text-slate-800 text-sm sm:text-base truncate">${escapeHtml(med.name)}</h4>
+                  <p class="text-xs text-slate-400 truncate">${escapeHtml(med.scientificName || '—')}</p>
+                </div>
+                ${getExpiryBadge(med.expiryDate)}
+              </div>
+              <div class="flex flex-wrap gap-1.5 mt-2 text-[11px]">
+                <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-semibold"><i class="fa-solid fa-barcode ml-1"></i>${escapeHtml(med.barcode)}</span>
+                ${med.category ? `<span class="px-2 py-0.5 rounded-md bg-teal-50 text-teal-700 font-semibold">${escapeHtml(med.category)}</span>` : ''}
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded-xl text-center">
+              <div>
+                <div class="text-[10px] text-slate-500 font-bold">المخزون</div>
+                <div class="text-xs font-extrabold ${isLow ? 'text-amber-700' : 'text-slate-800'}">${formatStockText(med)}</div>
+              </div>
+              <div>
+                <div class="text-[10px] text-slate-500 font-bold">الشراء</div>
+                <div class="text-xs font-extrabold text-slate-700">${formatMoney(med.costPrice)}</div>
+              </div>
+              <div>
+                <div class="text-[10px] text-slate-500 font-bold">البيع</div>
+                <div class="text-xs font-extrabold text-teal-700">${formatMoney(med.sellPrice)}</div>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-1 border-t border-slate-100">
+              <button onclick="openMedicineModal('${med.id}')" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs flex items-center gap-1">
+                <i class="fa-solid fa-pen"></i> تعديل
+              </button>
+              <button onclick="deleteMedicine('${med.id}')" class="px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 font-bold text-xs flex items-center gap-1">
+                <i class="fa-solid fa-trash"></i> حذف
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openMedicineModal(medId = null) {
+      document.getElementById('medicineForm').reset();
+      document.getElementById('medId').value = '';
+      if (medId) {
+        const med = appState.medicines.find(m => m.id === medId);
+        if (!med) return;
+        const spb = Math.max(1, Number(med.stripsPerBox) || 1);
+        document.getElementById('medModalTitle').textContent = 'تعديل بيانات الدواء';
+        document.getElementById('medId').value = med.id;
+        document.getElementById('medName').value = med.name;
+        document.getElementById('medScientific').value = med.scientificName || '';
+        document.getElementById('medBarcode').value = med.barcode || '';
+        document.getElementById('medCategory').value = med.category || '';
+        document.getElementById('medStripsPerBox').value = spb;
+        document.getElementById('medBoxes').value = Math.floor(med.totalStrips / spb);
+        document.getElementById('medExtraStrips').value = med.totalStrips % spb;
+        document.getElementById('medCostPrice').value = med.costPrice;
+        document.getElementById('medSellPrice').value = med.sellPrice;
+        document.getElementById('medMinStock').value = med.minStockBoxes || 5;
+        document.getElementById('medExpiry').value = med.expiryDate || getDateOffset(365);
+        document.getElementById('medBatch').value = med.batchNo || '';
+        document.getElementById('medSupplier').value = med.supplier || '';
+      } else {
+        document.getElementById('medModalTitle').textContent = 'إضافة دواء جديد';
+        document.getElementById('medExpiry').value = getDateOffset(365);
+      }
+      openModal('medicineModal');
+    }
+
+    function generateRandomBarcode() {
+      const code = '628' + Math.floor(1000000000 + Math.random() * 9000000000);
+      document.getElementById('medBarcode').value = code;
+      playBeep(900, 0.06);
+    }
+
+    function saveMedicineForm(e) {
+      e.preventDefault();
+      const id = document.getElementById('medId').value;
+      const spb = Math.max(1, Number(document.getElementById('medStripsPerBox').value) || 1);
+      const boxes = Math.max(0, Number(document.getElementById('medBoxes').value) || 0);
+      const extraStrips = Math.max(0, Number(document.getElementById('medExtraStrips').value) || 0);
+
+      const medData = {
+        id: id || ('med_' + Date.now()),
+        name: document.getElementById('medName').value.trim(),
+        scientificName: document.getElementById('medScientific').value.trim(),
+        barcode: document.getElementById('medBarcode').value.trim(),
+        category: document.getElementById('medCategory').value.trim(),
+        stripsPerBox: spb,
+        totalStrips: (boxes * spb) + extraStrips,
+        costPrice: Number(document.getElementById('medCostPrice').value) || 0,
+        sellPrice: Number(document.getElementById('medSellPrice').value) || 0,
+        minStockBoxes: Number(document.getElementById('medMinStock').value) || 5,
+        expiryDate: document.getElementById('medExpiry').value,
+        batchNo: document.getElementById('medBatch').value.trim(),
+        supplier: document.getElementById('medSupplier').value.trim()
+      };
+
+      if (id) {
+        const idx = appState.medicines.findIndex(m => m.id === id);
+        if (idx !== -1) appState.medicines[idx] = medData;
+        showToast('تم تحديث بيانات الدواء بنجاح', 'success');
+      } else {
+        appState.medicines.unshift(medData);
+        showToast('تمت إضافة الدواء للمخزن بنجاح', 'success');
+      }
+
+      saveState();
+      closeModal('medicineModal');
+      renderInventory();
+    }
+
+    async function deleteMedicine(medId) {
+      const med = appState.medicines.find(m => m.id === medId);
+      if (!med) return;
+      const ok = await showCustomDialog({
+        title: 'حذف دواء من المخزن',
+        message: `هل أنت متأكد من حذف "${med.name}" نهائياً؟`,
+        confirmText: 'نعم، حذف',
+        isDanger: true
+      });
+      if (!ok) return;
+      appState.medicines = appState.medicines.filter(m => m.id !== medId);
+      saveState();
+      renderInventory();
+      showToast('تم حذف الدواء من المخزن', 'info');
+    }
+
+    /* =========================================================================
+       8. EXCEL / CSV IMPORT & EXPORT (SheetJS)
+       ========================================================================= */
+    function downloadExcelTemplate() {
+      try {
+        const sampleRows = [
+          {
+            'اسم الدواء': 'أموكسيسيلين 500 ملجم',
+            'الاسم العلمي': 'Amoxicillin 500mg',
+            'الباركود': '6281002003011',
+            'التصنيف': 'مضادات حيوية',
+            'عدد الأشرطة': 2,
+            'الكمية بالعلب': 15,
+            'سعر الشراء': 1800,
+            'سعر البيع': 2400,
+            'تاريخ الانتهاء': getDateOffset(400)
+          },
+          {
+            'اسم الدواء': 'سيتيريزين 10 ملجم',
+            'الاسم العلمي': 'Cetirizine 10mg',
+            'الباركود': '6281002003028',
+            'التصنيف': 'أدوية الحساسية',
+            'عدد الأشرطة': 1,
+            'الكمية بالعلب': 20,
+            'سعر الشراء': 900,
+            'سعر البيع': 1300,
+            'تاريخ الانتهاء': getDateOffset(520)
+          },
+          {
+            'اسم الدواء': 'فولتارين جل 50 جم',
+            'الاسم العلمي': 'Diclofenac Gel',
+            'الباركود': '6281002003035',
+            'التصنيف': 'مراهم ومسكنات',
+            'عدد الأشرطة': 1,
+            'الكمية بالعلب': 10,
+            'سعر الشراء': 2200,
+            'سعر البيع': 3000,
+            'تاريخ الانتهاء': getDateOffset(365)
+          }
+        ];
+        const ws = XLSX.utils.json_to_sheet(sampleRows);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'الأدوية');
+        XLSX.writeFile(wb, 'نموذج_استيراد_أدوية_صيدليتي.xlsx');
+        showToast('تم تحميل نموذج الإكسل الجاهز', 'success');
+      } catch (e) {
+        showToast('حدث خطأ أثناء إنشاء ملف الإكسل', 'error');
+      }
+    }
+
+    function exportInventoryExcel() {
+      try {
+        const rows = appState.medicines.map(m => {
+          const spb = Math.max(1, Number(m.stripsPerBox) || 1);
+          return {
+            'اسم الدواء': m.name,
+            'الاسم العلمي': m.scientificName || '',
+            'الباركود': m.barcode || '',
+            'التصنيف': m.category || '',
+            'عدد الأشرطة في العلبة': spb,
+            'العلب المتوفرة': Math.floor(m.totalStrips / spb),
+            'أشرطة إضافية': m.totalStrips % spb,
+            'سعر الشراء': m.costPrice,
+            'سعر البيع': m.sellPrice,
+            'تاريخ الانتهاء': m.expiryDate || '',
+            'المورد': m.supplier || ''
+          };
+        });
+        const ws = XLSX.utils.json_to_sheet(rows);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'المخزن');
+        XLSX.writeFile(wb, `مخزن_الصيدلية_${getDateOffset(0)}.xlsx`);
+        showToast('تم تصدير المخزن إلى ملف إكسل بنجاح', 'success');
+      } catch (e) {
+        showToast('حدث خطأ أثناء التصدير', 'error');
+      }
+    }
+
+    function openExcelImportModal(defaultMode = 'inventory') {
+      parsedExcelRows = [];
+      document.getElementById('excelFileInput').value = '';
+      document.getElementById('excelPreviewContainer').classList.add('hidden');
+      document.getElementById('confirmExcelImportBtn').disabled = true;
+      document.querySelector(`input[name="importMode"][value="${defaultMode}"]`).checked = true;
+      toggleImportPurchaseFields();
+      openModal('excelImportModal');
+    }
+
+    function toggleImportPurchaseFields() {
+      const mode = document.querySelector('input[name="importMode"]:checked').value;
+      const box = document.getElementById('importPurchaseFields');
+      if (mode === 'purchase') {
+        box.classList.remove('hidden');
+        box.classList.add('grid');
+      } else {
+        box.classList.add('hidden');
+        box.classList.remove('grid');
+      }
+    }
+
+    function handleExcelFileSelect(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+          const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+          const json = XLSX.utils.sheet_to_json(firstSheet, { defval: '' });
+
+          // Smart Arabic/English column mapping
+          parsedExcelRows = json.map((row, idx) => {
+            const getVal = (keys) => {
+              for (const k of Object.keys(row)) {
+                const cleanK = k.trim().toLowerCase();
+                if (keys.some(target => cleanK.includes(target))) return row[k];
+              }
+              return '';
+            };
+
+            const name = String(getVal(['اسم الدواء', 'الاسم التجاري', 'الصنف', 'الدواء', 'name', 'medicine', 'item'])).trim();
+            if (!name) return null;
+
+            const barcode = String(getVal(['الباركود', 'باركود', 'barcode', 'code']) || ('628' + (Date.now() + idx).toString().slice(-10))).trim();
+            const scientificName = String(getVal(['الاسم العلمي', 'العلمي', 'scientific'])).trim();
+            const category = String(getVal(['التصنيف', 'الفئة', 'category'])).trim();
+            const stripsPerBox = Math.max(1, parseInt(getVal(['عدد الأشرطة', 'الأشرطة', 'strips'])) || 1);
+            const qtyBoxes = Math.max(1, parseInt(getVal(['الكمية', 'العلب', 'qty', 'quantity', 'boxes'])) || 1);
+            const costPrice = parseFloat(getVal(['سعر الشراء', 'التكلفة', 'الشراء', 'cost'])) || 0;
+            const sellPrice = parseFloat(getVal(['سعر البيع', 'البيع', 'السعر', 'price', 'sell'])) || Math.round(costPrice * 1.25);
+            let expiryDate = String(getVal(['تاريخ الانتهاء', 'الصلاحية', 'الانتهاء', 'expiry', 'exp'])).trim();
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(expiryDate)) expiryDate = getDateOffset(365);
+
+            return { name, scientificName, barcode, category, stripsPerBox, qtyBoxes, costPrice, sellPrice, expiryDate };
+          }).filter(Boolean);
+
+          if (parsedExcelRows.length === 0) {
+            showToast('لم يتم العثور على صفوف صالحة في الملف!', 'error');
+            return;
+          }
+
+          document.getElementById('excelPreviewCount').textContent = `تم قراءة ${parsedExcelRows.length} صنف بنجاح`;
+          document.getElementById('excelPreviewBody').innerHTML = parsedExcelRows.slice(0, 50).map(r => `
+            <tr>
+              <td class="p-2 font-bold">${escapeHtml(r.name)}</td>
+              <td class="p-2 text-slate-500">${escapeHtml(r.barcode)}</td>
+              <td class="p-2 font-bold text-teal-700">${r.qtyBoxes}</td>
+              <td class="p-2">${r.costPrice}</td>
+              <td class="p-2">${r.sellPrice}</td>
+              <td class="p-2">${escapeHtml(r.expiryDate)}</td>
+            </tr>
+          `).join('');
+          document.getElementById('excelPreviewContainer').classList.remove('hidden');
+          document.getElementById('confirmExcelImportBtn').disabled = false;
+        } catch (err) {
+          console.error(err);
+          showToast('تعذر قراءة الملف! تأكد أنه بصيغة Excel أو CSV صالحة.', 'error');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function confirmExcelImport() {
+      if (parsedExcelRows.length === 0) return;
+      const mode = document.querySelector('input[name="importMode"]:checked').value;
+      const supplierName = document.getElementById('importSupplierName').value.trim() || 'مورد إكسل';
+      const supplierInvNo = document.getElementById('importInvoiceNo').value.trim() || ('IMP-' + Date.now().toString().slice(-5));
+
+      let addedCount = 0;
+      let updatedCount = 0;
+      let purchaseTotal = 0;
+      const purchaseItems = [];
+
+      parsedExcelRows.forEach(row => {
+        const existing = appState.medicines.find(m =>
+          (m.barcode && m.barcode === row.barcode) ||
+          m.name.toLowerCase() === row.name.toLowerCase()
+        );
+
+        const stripsToAdd = row.qtyBoxes * row.stripsPerBox;
+        purchaseTotal += row.qtyBoxes * row.costPrice;
+        purchaseItems.push({
+          name: row.name, barcode: row.barcode, qtyBoxes: row.qtyBoxes,
+          costPrice: row.costPrice, sellPrice: row.sellPrice, expiryDate: row.expiryDate,
+          total: row.qtyBoxes * row.costPrice
+        });
+
+        if (existing) {
+          existing.totalStrips += stripsToAdd;
+          if (row.costPrice > 0) existing.costPrice = row.costPrice;
+          if (row.sellPrice > 0) existing.sellPrice = row.sellPrice;
+          if (row.expiryDate) existing.expiryDate = row.expiryDate;
+          updatedCount++;
+        } else {
+          appState.medicines.unshift({
+            id: 'med_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+            name: row.name, scientificName: row.scientificName, barcode: row.barcode,
+            category: row.category || 'عام', stripsPerBox: row.stripsPerBox,
+            totalStrips: stripsToAdd, costPrice: row.costPrice, sellPrice: row.sellPrice,
+            minStockBoxes: 5, expiryDate: row.expiryDate, batchNo: '', supplier: supplierName
+          });
+          addedCount++;
+        }
+      });
+
+      if (mode === 'purchase') {
+        appState.purchases.unshift({
+          id: 'PUR-' + (5001 + appState.purchases.length),
+          supplierInvoiceNo: supplierInvNo,
+          supplierName,
+          date: getDateOffset(0),
+          paymentType: 'cash',
+          items: purchaseItems,
+          total: purchaseTotal
+        });
+      }
+
+      saveState();
+      closeModal('excelImportModal');
+      renderInventory();
+      renderDashboard();
+      showToast(`تم الاستيراد بنجاح: ${addedCount} صنف جديد، ${updatedCount} صنف محدث`, 'success');
+    }
+
+    /* =========================================================================
+       9. PURCHASES MODULE
+       ========================================================================= */
+    function renderPurchaseSearchDropdown() {
+      const q = (document.getElementById('purSearchMedInput').value || '').trim().toLowerCase();
+      const dd = document.getElementById('purSearchDropdown');
+      if (!q) {
+        dd.classList.add('hidden');
+        return;
+      }
+      const matches = appState.medicines.filter(m =>
+        m.name.toLowerCase().includes(q) || (m.barcode && m.barcode.includes(q))
+      ).slice(0, 8);
+
+      if (matches.length === 0) {
+        dd.innerHTML = `<div class="p-3 text-xs text-slate-400 font-bold">لا توجد نتائج.. يمكنك إضافة صنف جديد سريع</div>`;
+      } else {
+        dd.innerHTML = matches.map(m => `
+          <div onclick="addMedicineToPurchaseDraft('${m.id}')" class="p-2.5 hover:bg-teal-50 cursor-pointer border-b border-slate-100 last:border-0 flex justify-between items-center text-xs sm:text-sm">
+            <span class="font-bold text-slate-800">${escapeHtml(m.name)}</span>
+            <span class="text-slate-500 text-xs">${escapeHtml(m.barcode)}</span>
+          </div>
+        `).join('');
+      }
+      dd.classList.remove('hidden');
+    }
+
+    function addMedicineToPurchaseDraft(medId) {
+      const med = appState.medicines.find(m => m.id === medId);
+      if (!med) return;
+      document.getElementById('purSearchDropdown').classList.add('hidden');
+      document.getElementById('purSearchMedInput').value = '';
+
+      const existing = purchaseDraftItems.find(i => i.medId === medId);
+      if (existing) {
+        existing.qtyBoxes += 1;
+      } else {
+        purchaseDraftItems.push({
+          medId: med.id, name: med.name, barcode: med.barcode,
+          stripsPerBox: med.stripsPerBox || 1, qtyBoxes: 1,
+          costPrice: med.costPrice, sellPrice: med.sellPrice,
+          expiryDate: med.expiryDate || getDateOffset(365)
+        });
+      }
+      playBeep();
+      renderPurchaseDraft();
+    }
+
+    function openQuickAddPurchaseItem(prefillBarcode = '') {
+      purchaseDraftItems.push({
+        medId: null,
+        name: '',
+        barcode: prefillBarcode || ('628' + Math.floor(1000000000 + Math.random() * 9000000000)),
+        stripsPerBox: 1,
+        qtyBoxes: 5,
+        costPrice: 1000,
+        sellPrice: 1400,
+        expiryDate: getDateOffset(365)
+      });
+      renderPurchaseDraft();
+    }
+
+    function updatePurchaseDraftField(idx, field, value) {
+      if (!purchaseDraftItems[idx]) return;
+      if (['qtyBoxes', 'costPrice', 'sellPrice'].includes(field)) {
+        purchaseDraftItems[idx][field] = Math.max(0, Number(value) || 0);
+      } else {
+        purchaseDraftItems[idx][field] = value;
+      }
+      renderPurchaseDraft();
+    }
+
+    function removePurchaseDraftItem(idx) {
+      purchaseDraftItems.splice(idx, 1);
+      renderPurchaseDraft();
+    }
+
+    function renderPurchaseDraft() {
+      const dateInput = document.getElementById('purDate');
+      if (!dateInput.value) dateInput.value = getDateOffset(0);
+
+      const tbody = document.getElementById('purchaseItemsBody');
+      if (purchaseDraftItems.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-slate-400 font-semibold">لم يتم إضافة أصناف بعد.. امسح الباركود أو ابحث عن دواء</td></tr>`;
+        document.getElementById('purGrandTotal').textContent = formatMoney(0);
+        return;
+      }
+
+      let total = 0;
+      tbody.innerHTML = purchaseDraftItems.map((item, idx) => {
+        const lineTotal = item.qtyBoxes * item.costPrice;
+        total += lineTotal;
+        return `
+          <tr>
+            <td class="p-2">
+              ${item.medId
+                ? `<div class="font-bold text-slate-800">${escapeHtml(item.name)}</div><div class="text-[10px] text-slate-400">${escapeHtml(item.barcode)}</div>`
+                : `<input type="text" value="${escapeHtml(item.name)}" onchange="updatePurchaseDraftField(${idx}, 'name', this.value)" placeholder="اسم الدواء الجديد *" class="w-36 px-2 py-1 rounded border border-teal-400 text-xs font-bold" />`
+              }
+            </td>
+            <td class="p-2"><input type="number" min="1" value="${item.qtyBoxes}" onchange="updatePurchaseDraftField(${idx}, 'qtyBoxes', this.value)" class="w-16 px-2 py-1 rounded border border-slate-300 text-xs font-bold" /></td>
+            <td class="p-2"><input type="number" min="0" value="${item.costPrice}" onchange="updatePurchaseDraftField(${idx}, 'costPrice', this.value)" class="w-20 px-2 py-1 rounded border border-slate-300 text-xs font-bold" /></td>
+            <td class="p-2"><input type="number" min="0" value="${item.sellPrice}" onchange="updatePurchaseDraftField(${idx}, 'sellPrice', this.value)" class="w-20 px-2 py-1 rounded border border-slate-300 text-xs font-bold" /></td>
+            <td class="p-2"><input type="date" value="${escapeHtml(item.expiryDate)}" onchange="updatePurchaseDraftField(${idx}, 'expiryDate', this.value)" class="px-2 py-1 rounded border border-slate-300 text-xs" /></td>
+            <td class="p-2 font-extrabold text-teal-700">${formatMoney(lineTotal)}</td>
+            <td class="p-2 text-center">
+              <button onclick="removePurchaseDraftItem(${idx})" class="text-red-500 hover:text-red-700"><i class="fa-solid fa-trash"></i></button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      document.getElementById('purGrandTotal').textContent = formatMoney(total);
+    }
+
+    function savePurchaseInvoice() {
+      const supplierName = document.getElementById('purSupplierName').value.trim();
+      if (!supplierName) {
+        showToast('يرجى إدخال اسم المورد / الشركة', 'error');
+        return;
+      }
+      if (purchaseDraftItems.length === 0) {
+        showToast('أضف صنفاً واحداً على الأقل للفاتورة', 'warning');
+        return;
+      }
+      if (purchaseDraftItems.some(i => !i.name.trim())) {
+        showToast('يرجى كتابة أسماء جميع الأصناف الجديدة', 'error');
+        return;
+      }
+
+      let grandTotal = 0;
+      const savedItems = [];
+
+      purchaseDraftItems.forEach(item => {
+        const lineTotal = item.qtyBoxes * item.costPrice;
+        grandTotal += lineTotal;
+        savedItems.push({ ...item, total: lineTotal });
+
+        if (item.medId) {
+          const med = appState.medicines.find(m => m.id === item.medId);
+          if (med) {
+            med.totalStrips += item.qtyBoxes * (med.stripsPerBox || 1);
+            med.costPrice = item.costPrice;
+            med.sellPrice = item.sellPrice;
+            med.expiryDate = item.expiryDate;
+          }
+        } else {
+          appState.medicines.unshift({
+            id: 'med_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+            name: item.name.trim(),
+            scientificName: '',
+            barcode: item.barcode,
+            category: 'مشتريات جديدة',
+            stripsPerBox: 1,
+            totalStrips: item.qtyBoxes,
+            costPrice: item.costPrice,
+            sellPrice: item.sellPrice,
+            minStockBoxes: 5,
+            expiryDate: item.expiryDate,
+            batchNo: '',
+            supplier: supplierName
+          });
+        }
+      });
+
+      const newPur = {
+        id: 'PUR-' + (5001 + appState.purchases.length),
+        supplierInvoiceNo: document.getElementById('purInvoiceNumber').value.trim() || '—',
+        supplierName,
+        date: document.getElementById('purDate').value || getDateOffset(0),
+        paymentType: document.getElementById('purPaymentType').value,
+        items: savedItems,
+        total: grandTotal
+      };
+
+      appState.purchases.unshift(newPur);
+      saveState();
+
+      purchaseDraftItems = [];
+      document.getElementById('purSupplierName').value = '';
+      document.getElementById('purInvoiceNumber').value = '';
+      renderPurchaseDraft();
+      showToast(`تم حفظ فاتورة الشراء ${newPur.id} وتحديث المخزن`, 'success');
+      openInvoiceModal(newPur, 'purchase');
+    }
+
+    /* =========================================================================
+       10. INVOICES, DEBTS & REPORTS MODULE
+       ========================================================================= */
+    function switchSubTab(subTab) {
+      currentSubTab = subTab;
+      document.querySelectorAll('.subtab-content').forEach(c => c.classList.add('hidden'));
+      document.getElementById(`subtab-${subTab}`).classList.remove('hidden');
+
+      document.querySelectorAll('.subtab-btn').forEach(btn => {
+        if (btn.dataset.subtab === subTab) {
+          btn.className = 'subtab-btn flex-1 min-w-[120px] py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm bg-teal-700 text-white transition';
+        } else {
+          btn.className = 'subtab-btn flex-1 min-w-[120px] py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm bg-slate-100 text-slate-600 transition';
+        }
+      });
+      renderInvoicesSection();
+    }
+
+    function renderInvoicesSection() {
+      if (currentSubTab === 'salesHistory') renderSalesHistory();
+      if (currentSubTab === 'purchasesHistory') renderPurchasesHistory();
+      if (currentSubTab === 'debts') renderDebts();
+      if (currentSubTab === 'reports') renderReports();
+    }
+
+    function renderSalesHistory() {
+      const q = (document.getElementById('salesHistorySearch').value || '').trim().toLowerCase();
+      const filtered = appState.sales.filter(s =>
+        !q || s.id.toLowerCase().includes(q) || s.customerName.toLowerCase().includes(q)
+      );
+      const list = document.getElementById('salesHistoryList');
+      if (filtered.length === 0) {
+        list.innerHTML = `<div class="bg-white p-8 rounded-2xl text-center text-slate-400 font-bold text-sm">لا توجد فواتير مبيعات</div>`;
+        return;
+      }
+
+      list.innerHTML = filtered.map(sale => `
+        <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80 flex flex-wrap items-center justify-between gap-3 ${sale.returned ? 'opacity-65' : ''}">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-extrabold text-teal-800 text-sm">${escapeHtml(sale.id)}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${sale.paymentType === 'cash' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">
+                ${sale.paymentType === 'cash' ? 'نقدي' : 'آجل'}
+              </span>
+              ${sale.returned ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-700">مرتجعة</span>` : ''}
+            </div>
+            <div class="text-xs text-slate-500 mt-1">
+              العميل: <b>${escapeHtml(sale.customerName)}</b> • ${escapeHtml(sale.date)} (${escapeHtml(sale.time || '')}) • ${sale.items.length} أصناف
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="font-extrabold text-base text-slate-800 ml-2">${formatMoney(sale.total)}</span>
+            <button onclick="viewSaleInvoiceById('${sale.id}')" class="px-3 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 font-bold text-xs">
+              <i class="fa-solid fa-eye ml-1"></i> عرض / PDF
+            </button>
+            ${!sale.returned ? `
+              <button onclick="returnSaleInvoice('${sale.id}')" class="px-3 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 font-bold text-xs">
+                <i class="fa-solid fa-rotate-left ml-1"></i> مرتجع
+              </button>
+            ` : ''}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function viewSaleInvoiceById(id) {
+      const sale = appState.sales.find(s => s.id === id);
+      if (sale) openInvoiceModal(sale, 'sale');
+    }
+
+    async function returnSaleInvoice(id) {
+      const sale = appState.sales.find(s => s.id === id);
+      if (!sale || sale.returned) return;
+      const ok = await showCustomDialog({
+        title: 'تأكيد مرتجع الفاتورة',
+        message: `سيتم إرجاع كميات الفاتورة ${sale.id} إلى المخزن وإلغاء قيمتها من المبيعات. هل تود المتابعة؟`,
+        confirmText: 'تنفيذ المرتجع',
+        isDanger: true
+      });
+      if (!ok) return;
+
+      sale.items.forEach(item => {
+        const med = appState.medicines.find(m => m.id === item.medId);
+        if (med) med.totalStrips += (item.stripsDeducted || 0);
+      });
+      sale.returned = true;
+      saveState();
+      renderSalesHistory();
+      showToast(`تم عمل مرتجع للفاتورة ${sale.id} وإعادة الكميات للمخزن`, 'info');
+    }
+
+    function renderPurchasesHistory() {
+      const list = document.getElementById('purchasesHistoryList');
+      if (appState.purchases.length === 0) {
+        list.innerHTML = `<div class="bg-white p-8 rounded-2xl text-center text-slate-400 font-bold text-sm">لا توجد فواتير شراء مسجلة</div>`;
+        return;
+      }
+      list.innerHTML = appState.purchases.map(pur => `
+        <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-extrabold text-blue-800 text-sm">${escapeHtml(pur.id)}</span>
+              <span class="text-xs text-slate-500">فاتورة مورد: ${escapeHtml(pur.supplierInvoiceNo)}</span>
+            </div>
+            <div class="text-xs text-slate-500 mt-1">
+              المورد: <b>${escapeHtml(pur.supplierName)}</b> • ${escapeHtml(pur.date)} • ${pur.items.length} أصناف
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="font-extrabold text-base text-slate-800 ml-2">${formatMoney(pur.total)}</span>
+            <button onclick="viewPurchaseInvoiceById('${pur.id}')" class="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 font-bold text-xs">
+              <i class="fa-solid fa-eye ml-1"></i> عرض / PDF
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function viewPurchaseInvoiceById(id) {
+      const pur = appState.purchases.find(p => p.id === id);
+      if (pur) openInvoiceModal(pur, 'purchase');
+    }
+
+    function renderDebts() {
+      const list = document.getElementById('debtsList');
+      if (appState.debts.length === 0) {
+        list.innerHTML = `<div class="col-span-full bg-white p-8 rounded-2xl text-center text-slate-400 font-bold text-sm">لا توجد حسابات آجلة مسجلة</div>`;
+        return;
+      }
+      list.innerHTML = appState.debts.map(d => {
+        const remaining = Math.max(0, d.totalDebt - d.paidAmount);
+        return `
+          <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80 space-y-3">
+            <div class="flex items-start justify-between">
+              <div>
+                <h4 class="font-extrabold text-slate-800 text-sm sm:text-base">${escapeHtml(d.customerName)}</h4>
+                <p class="text-xs text-slate-500">${escapeHtml(d.phone || 'بدون رقم هاتف')}</p>
+              </div>
+              <span class="px-2.5 py-1 rounded-full text-xs font-bold ${remaining > 0 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700'}">
+                ${remaining > 0 ? 'متبقي: ' + formatMoney(remaining) : 'مسدد بالكامل'}
+              </span>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-2.5 rounded-xl">
+              <div>إجمالي الدين: <b>${formatMoney(d.totalDebt)}</b></div>
+              <div>المدفوع: <b class="text-emerald-700">${formatMoney(d.paidAmount)}</b></div>
+            </div>
+            ${remaining > 0 ? `
+              <button onclick="recordDebtPayment('${d.id}')" class="w-full py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-bold text-xs transition">
+                <i class="fa-solid fa-money-bill-wave ml-1"></i> سداد دفعة
+              </button>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function recordDebtPayment(debtId) {
+      const debt = appState.debts.find(d => d.id === debtId);
+      if (!debt) return;
+      const remaining = Math.max(0, debt.totalDebt - debt.paidAmount);
+      const val = await showCustomDialog({
+        title: `سداد دفعة - ${debt.customerName}`,
+        message: `المبلغ المتبقي حالياً: ${formatMoney(remaining)}. أدخل المبلغ المدفوع:`,
+        showInput: true,
+        inputPlaceholder: 'المبلغ المدفوع',
+        defaultValue: remaining,
+        confirmText: 'تسجيل السداد'
+      });
+      if (val === null) return;
+      const amount = Math.max(0, Number(val) || 0);
+      if (amount <= 0) {
+        showToast('يرجى إدخال مبلغ صحيح أكبر من صفر', 'warning');
+        return;
+      }
+      debt.paidAmount += Math.min(amount, remaining);
+      debt.history.unshift({ date: getDateOffset(0), type: 'payment', amount, note: 'سداد دفعة نقداً' });
+      saveState();
+      renderDebts();
+      showToast(`تم تسجيل سداد ${formatMoney(amount)} بنجاح`, 'success');
+    }
+
+    function setReportPeriod(period) {
+      currentReportPeriod = period;
+      document.querySelectorAll('.report-period-btn').forEach(btn => {
+        if (btn.dataset.period === period) {
+          btn.className = 'report-period-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-700 text-white';
+        } else {
+          btn.className = 'report-period-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600';
+        }
+      });
+      renderReports();
+    }
+
+    function renderReports() {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+
+      const filteredSales = appState.sales.filter(s => {
+        if (s.returned) return false;
+        const d = new Date(s.date);
+        d.setHours(0, 0, 0, 0);
+        const diffDays = Math.floor((today - d) / (1000 * 60 * 60 * 24));
+        if (currentReportPeriod === 'today') return diffDays === 0;
+        if (currentReportPeriod === 'week') return diffDays >= 0 && diffDays <= 7;
+        if (currentReportPeriod === 'month') return diffDays >= 0 && diffDays <= 30;
+        return true;
+      });
+
+      const totalSales = filteredSales.reduce((sum, s) => sum + s.total, 0);
+      const totalCost = filteredSales.reduce((sum, s) => sum + (s.totalCost || 0), 0);
+      const netProfit = totalSales - totalCost;
+
+      document.getElementById('repTotalSales').textContent = formatMoney(totalSales);
+      document.getElementById('repTotalCost').textContent = formatMoney(totalCost);
+      document.getElementById('repNetProfit').textContent = formatMoney(netProfit);
+
+      // Top selling medicines
+      const medStats = {};
+      filteredSales.forEach(s => {
+        s.items.forEach(i => {
+          if (!medStats[i.name]) medStats[i.name] = { name: i.name, total: 0, count: 0 };
+          medStats[i.name].total += i.total;
+          medStats[i.name].count += i.qty;
+        });
+      });
+
+      const sorted = Object.values(medStats).sort((a, b) => b.total - a.total).slice(0, 6);
+      const topEl = document.getElementById('repTopMedicines');
+      if (sorted.length === 0) {
+        topEl.innerHTML = `<div class="text-center py-4 text-slate-400 text-xs font-bold">لا توجد مبيعات في هذه الفترة</div>`;
+      } else {
+        topEl.innerHTML = sorted.map((m, idx) => `
+          <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50">
+            <div class="flex items-center gap-2.5">
+              <span class="w-6 h-6 rounded-full bg-teal-700 text-white text-xs font-bold flex items-center justify-center">${idx + 1}</span>
+              <span class="font-bold text-slate-800 text-xs sm:text-sm">${escapeHtml(m.name)}</span>
+            </div>
+            <div class="text-xs font-extrabold text-teal-700">${formatMoney(m.total)} <span class="text-slate-400 font-semibold">(${m.count} وحدة)</span></div>
+          </div>
+        `).join('');
+      }
+    }
+
+    /* =========================================================================
+       11. CAMERA BARCODE SCANNER (html5-qrcode)
+       ========================================================================= */
+    function openScanner(mode) {
+      activeScannerMode = mode;
+      document.getElementById('manualBarcodeInput').value = '';
+      openModal('scannerModal');
+
+      const statusMsg = document.getElementById('scannerStatusMsg');
+      const laser = document.getElementById('scannerLaser');
+      statusMsg.classList.remove('hidden');
+      laser.classList.add('hidden');
+      statusMsg.innerHTML = `<i class="fa-solid fa-spinner fa-spin text-2xl text-teal-400"></i><p>جاري تشغيل الكاميرا الخلفية...</p>`;
+
+      if (typeof Html5Qrcode === 'undefined') {
+        statusMsg.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-2xl text-amber-400"></i><p>مكتبة الكاميرا غير محملة (تحتاج اتصالاً عند أول فتح). يمكنك الإدخال اليدوي أو المحاكاة أدناه.</p>`;
+        return;
+      }
+
+      try {
+        html5QrCodeInstance = new Html5Qrcode('qr-reader');
+        html5QrCodeInstance.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 240, height: 140 } },
+          (decodedText) => {
+            onBarcodeDetected(decodedText);
+          },
+          () => {}
+        ).then(() => {
+          statusMsg.classList.add('hidden');
+          laser.classList.remove('hidden');
+        }).catch(() => {
+          statusMsg.innerHTML = `
+            <i class="fa-solid fa-video-slash text-2xl text-amber-400"></i>
+            <p class="font-bold text-amber-300">تعذر الوصول للكاميرا مباشرة</p>
+            <p class="text-[11px] text-slate-300 leading-relaxed">
+              تتطلب الكاميرا فتح التطبيق عبر رابط آمن (HTTPS مثل GitHub Pages) ومنح صلاحية الكاميرا. يمكنك استخدام الإدخال اليدوي أو زر المحاكاة بالأسفل للتجربة الآن.
+            </p>
+          `;
+        });
+      } catch (err) {
+        statusMsg.innerHTML = `<p class="text-amber-300 text-xs">الكاميرا غير متاحة في هذه البيئة. استخدم الإدخال اليدوي أو المحاكاة أدناه.</p>`;
+      }
+    }
+
+    function closeScanner() {
+      if (html5QrCodeInstance) {
+        try {
+          html5QrCodeInstance.stop().then(() => {
+            html5QrCodeInstance.clear();
+            html5QrCodeInstance = null;
+          }).catch(() => { html5QrCodeInstance = null; });
+        } catch (e) { html5QrCodeInstance = null; }
+      }
+      closeModal('scannerModal');
+    }
+
+    function submitManualBarcode() {
+      const code = document.getElementById('manualBarcodeInput').value.trim();
+      if (!code) return;
+      onBarcodeDetected(code);
+    }
+
+    function simulateBarcodeScan() {
+      if (appState.medicines.length === 0) {
+        onBarcodeDetected('6281001001011');
+        return;
+      }
+      const randomMed = appState.medicines[Math.floor(Math.random() * appState.medicines.length)];
+      onBarcodeDetected(randomMed.barcode);
+    }
+
+    function onBarcodeDetected(barcode) {
+      playBeep(1150, 0.1);
+      closeScanner();
+
+      if (activeScannerMode === 'medicine') {
+        document.getElementById('medBarcode').value = barcode;
+        showToast(`تم التقاط الباركود: ${barcode}`, 'success');
+        return;
+      }
+
+      const med = appState.medicines.find(m => m.barcode === barcode);
+
+      if (activeScannerMode === 'pos') {
+        if (med) {
+          switchTab('pos');
+          addToPosCart(med.id);
+          showToast(`تمت إضافة "${med.name}" للسلة`, 'success');
+        } else {
+          showToast(`لم يتم العثور على دواء بالباركود: ${barcode}`, 'warning');
+        }
+      } else if (activeScannerMode === 'purchase') {
+        if (med) {
+          addMedicineToPurchaseDraft(med.id);
+          showToast(`تمت إضافة "${med.name}" لفاتورة الشراء`, 'success');
+        } else {
+          openQuickAddPurchaseItem(barcode);
+          showToast(`باركود جديد (${barcode}).. تم فتح سطر إضافة سريعة`, 'info');
+        }
+      }
+    }
+
+    /* =========================================================================
+       12. INVOICE MODAL, PDF EXPORT (html2pdf) & PRINT
+       ========================================================================= */
+    function openInvoiceModal(invoiceObj, type = 'sale') {
+      currentViewingInvoice = { data: invoiceObj, type };
+      setInvoiceFormat('thermal');
+      openModal('invoiceModal');
+    }
+
+    function setInvoiceFormat(fmt) {
+      currentInvoiceFormat = fmt;
+      const thermalBtn = document.getElementById('fmtThermalBtn');
+      const a4Btn = document.getElementById('fmtA4Btn');
+      const area = document.getElementById('invoicePrintArea');
+
+      if (fmt === 'thermal') {
+        thermalBtn.className = 'px-2.5 py-1 rounded-md bg-teal-600 text-white font-bold';
+        a4Btn.className = 'px-2.5 py-1 rounded-md text-slate-300 font-bold';
+        area.className = 'bg-white text-slate-900 p-4 rounded-xl shadow-sm border border-slate-200 w-full max-w-[330px] text-xs transition-all';
+      } else {
+        a4Btn.className = 'px-2.5 py-1 rounded-md bg-teal-600 text-white font-bold';
+        thermalBtn.className = 'px-2.5 py-1 rounded-md text-slate-300 font-bold';
+        area.className = 'bg-white text-slate-900 p-6 rounded-xl shadow-sm border border-slate-200 w-full max-w-2xl text-sm transition-all';
+      }
+      renderInvoiceHTML();
+    }
+
+    function renderInvoiceHTML() {
+      if (!currentViewingInvoice) return;
+      const { data, type } = currentViewingInvoice;
+      const s = appState.settings;
+      const isSale = type === 'sale';
+
+      const rowsHtml = data.items.map(item => `
+        <tr class="border-b border-slate-200">
+          <td class="py-1.5 font-bold">${escapeHtml(item.name)}</td>
+          <td class="py-1.5 text-center">${isSale ? (item.unit === 'box' ? 'علبة' : 'شريط') : 'علبة'}</td>
+          <td class="py-1.5 text-center">${isSale ? item.qty : item.qtyBoxes}</td>
+          <td class="py-1.5 text-left">${formatMoney(isSale ? item.unitPrice : item.costPrice)}</td>
+          <td class="py-1.5 text-left font-bold">${formatMoney(item.total)}</td>
+        </tr>
+      `).join('');
+
+      document.getElementById('invoicePrintArea').innerHTML = `
+        <div class="text-center border-b-2 border-dashed border-slate-300 pb-3 mb-3">
+          <h2 class="font-extrabold text-base sm:text-lg text-teal-800">${escapeHtml(s.pharmacyName)}</h2>
+          <p class="text-[11px] text-slate-500">${escapeHtml(s.address)}</p>
+          <p class="text-[11px] text-slate-500">هاتف: ${escapeHtml(s.phone)}</p>
+          <div class="mt-2 inline-block px-3 py-0.5 rounded-full bg-slate-100 font-extrabold text-slate-800">
+            ${isSale ? 'فاتورة مبيعات' : 'فاتورة مشتريات'} #${escapeHtml(data.id)}
+          </div>
+        </div>
+
+        <div class="flex justify-between text-[11px] text-slate-600 mb-3">
+          <div>
+            <div><b>${isSale ? 'العميل:' : 'المورد:'}</b> ${escapeHtml(isSale ? data.customerName : data.supplierName)}</div>
+            <div><b>الدفع:</b> ${data.paymentType === 'cash' ? 'نقدي' : 'آجل'}</div>
+          </div>
+          <div class="text-left">
+            <div><b>التاريخ:</b> ${escapeHtml(data.date)}</div>
+            ${data.time ? `<div><b>الوقت:</b> ${escapeHtml(data.time)}</div>` : ''}
+          </div>
+        </div>
+
+        <table class="w-full text-right border-collapse mb-3">
+          <thead>
+            <tr class="border-y border-slate-300 bg-slate-50 text-[11px]">
+              <th class="py-1.5">الصنف</th>
+              <th class="py-1.5 text-center">الوحدة</th>
+              <th class="py-1.5 text-center">الكمية</th>
+              <th class="py-1.5 text-left">السعر</th>
+              <th class="py-1.5 text-left">الإجمالي</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+
+        <div class="border-t-2 border-dashed border-slate-300 pt-2.5 space-y-1">
+          ${isSale && data.discount > 0 ? `
+            <div class="flex justify-between text-slate-600"><span>المجموع الفرعي:</span><span>${formatMoney(data.subtotal)}</span></div>
+            <div class="flex justify-between text-red-600"><span>الخصم:</span><span>- ${formatMoney(data.discount)}</span></div>
+          ` : ''}
+          <div class="flex justify-between font-extrabold text-base text-teal-800">
+            <span>الإجمالي الصافي:</span>
+            <span>${formatMoney(data.total)}</span>
+          </div>
+        </div>
+
+        <div class="text-center mt-4 pt-3 border-t border-slate-200 text-[11px] text-slate-500 font-semibold">
+          ${escapeHtml(s.footerNote)}
+        </div>
+      `;
+    }
+
+    function downloadInvoicePDF() {
+      if (!currentViewingInvoice || typeof html2pdf === 'undefined') {
+        showToast('تعذر تحميل مكتبة PDF، يمكنك استخدام زر الطباعة', 'warning');
+        return;
+      }
+      const element = document.getElementById('invoicePrintArea');
+      const opt = {
+        margin: 8,
+        filename: `فاتورة_${currentViewingInvoice.data.id}.pdf`,
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: { scale: 2, useCORS: true },
+        jsPDF: { unit: 'mm', format: currentInvoiceFormat === 'thermal' ? [95, 200] : 'a4', orientation: 'portrait' }
+      };
+      showToast('جاري تجهيز ملف PDF...', 'info');
+      html2pdf().set(opt).from(element).save().then(() => {
+        showToast('تم تحميل الفاتورة بصيغة PDF بنجاح', 'success');
+      });
+    }
+
+    /* =========================================================================
+       13. SETTINGS & BACKUP / RESTORE (JSON)
+       ========================================================================= */
+    function applyPharmacyBranding() {
+      const name = appState.settings.pharmacyName || 'صيدلية الشفاء النموذجية';
+      document.getElementById('sidebarPharmacyName').textContent = name;
+      document.getElementById('headerSubtitle').textContent = name;
+    }
+
+    function loadSettingsForm() {
+      const s = appState.settings;
+      document.getElementById('setPharmacyName').value = s.pharmacyName || '';
+      document.getElementById('setPharmacyPhone').value = s.phone || '';
+      document.getElementById('setPharmacyAddress').value = s.address || '';
+      document.getElementById('setCurrency').value = s.currency || 'ر.ي';
+      document.getElementById('setFooterNote').value = s.footerNote || '';
+      document.getElementById('setSoundEnabled').checked = s.soundEnabled !== false;
+    }
+
+    function saveSettings() {
+      appState.settings = {
+        pharmacyName: document.getElementById('setPharmacyName').value.trim() || 'صيدليتي',
+        phone: document.getElementById('setPharmacyPhone').value.trim(),
+        address: document.getElementById('setPharmacyAddress').value.trim(),
+        currency: document.getElementById('setCurrency').value.trim() || 'ر.ي',
+        footerNote: document.getElementById('setFooterNote').value.trim(),
+        soundEnabled: document.getElementById('setSoundEnabled').checked
+      };
+      saveState();
+      applyPharmacyBranding();
+      showToast('تم حفظ إعدادات الصيدلية بنجاح', 'success');
+    }
+
+    function exportBackupJSON() {
+      try {
+        const dataStr = JSON.stringify(appState, null, 2);
+        const blob = new Blob([dataStr], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `pharmacy_backup_${getDateOffset(0)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('تم تحميل النسخة الاحتياطية بنجاح', 'success');
+      } catch (e) {
+        showToast('حدث خطأ أثناء تصدير النسخة الاحتياطية', 'error');
+      }
+    }
+
+    function restoreBackupJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!parsed || !Array.isArray(parsed.medicines) || !Array.isArray(parsed.sales)) {
+            showToast('ملف النسخة الاحتياطية غير صالح!', 'error');
+            return;
+          }
+          appState = parsed;
+          saveState();
+          applyPharmacyBranding();
+          switchTab('dashboard');
+          showToast('تمت استعادة النسخة الاحتياطية بنجاح!', 'success');
+        } catch (err) {
+          showToast('تعذر قراءة ملف النسخة الاحتياطية', 'error');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    async function confirmClearAllData() {
+      const ok = await showCustomDialog({
+        title: 'مسح جميع البيانات',
+        message: 'سيتم حذف جميع الأدوية والفواتير والديون التجريبية للبدء بصيدلية فارغة جديدة. هل أنت متأكد؟',
+        confirmText: 'نعم، مسح الكل',
+        isDanger: true
+      });
+      if (!ok) return;
+      appState.medicines = [];
+      appState.sales = [];
+      appState.purchases = [];
+      appState.debts = [];
+      saveState();
+      switchTab('dashboard');
+      showToast('تم مسح البيانات بنجاح، يمكنك البدء من جديد', 'info');
+    }
+
+    /* =========================================================================
+       14. INITIALIZATION
+       ========================================================================= */
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      applyPharmacyBranding();
+      switchTab('dashboard');
+    });
+  </script>
+</body>
+</html>
+```
